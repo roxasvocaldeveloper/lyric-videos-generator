@@ -43,7 +43,9 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
 .tb.dis{opacity:.35;cursor:not-allowed;}
 .tb[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);white-space:nowrap;background:#111;border:1px solid #333;color:#ddd;font:500 11px Montserrat;padding:6px 10px;border-radius:6px;z-index:20;pointer-events:none;}
 .tsep{width:18px;height:1px;background:#333;margin:2px 0;}
-.dot{width:16px;height:16px;border-radius:50%;border:2px solid #555;}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid #555;position:relative;cursor:pointer;display:block;}   /* colori caption: testo e contorno */
+.dot:hover{border-color:#fff;}
+.dot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:none;padding:0;}
 .phoneWrap .tb.shufBtn{position:absolute;top:10px;right:0;}   /* in linea con il pulsante clip in alto a destra */
 .shufBtn.spin svg{animation:spin .45s ease;}
 @keyframes spin{to{transform:rotate(360deg);}}
@@ -55,7 +57,8 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
 .cbar.t{top:0;}.cbar.b{bottom:0;}
 .bars .cbar{display:block;}
 #lyrCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;}
-.cap{position:absolute;left:0;right:0;text-align:center;font:700 14px/1.25 Montserrat;text-shadow:0 1px 4px rgba(0,0,0,.6);z-index:6;outline:none;padding:0 22%;}
+.cap{position:absolute;left:0;right:0;text-align:center;font:700 14px/1.25 Montserrat;z-index:6;outline:none;padding:0 22%;white-space:pre-wrap;overflow-wrap:break-word;
+  color:#fff;-webkit-text-stroke:2px #000;paint-order:stroke fill;}   /* colore testo e contorno 2px, come in soundvertise-virality; a capo dell'utente mantenuti */
 /* altezze come in soundvertise-virality (CAP_Y): in alto 21,2% · al centro centrata sul 50% · in basso 59,6%, con le barre dentro la barra nera inferiore (67,8%) */
 .cap[data-pos=top]{top:21.2%;}.cap[data-pos=center]{top:50%;transform:translateY(-50%);}.cap[data-pos=bottom]{top:59.6%;}.bars .cap[data-pos=bottom]{top:67.8%;}
 .cap:empty::before{content:'Type your caption here';opacity:.45;}
@@ -265,7 +268,7 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
         <button class="tb" data-size="m" title="Caption media" style="font-size:10px">TT</button>
         <button class="tb on" data-size="l" title="Caption grande" style="font-size:12px">TT</button>
         <div style="height:250px"></div>
-        <span class="dot" style="background:#fff"></span><span class="dot" style="background:#000"></span>
+        <label class="dot" id="capFgDot" title="Colore del testo della caption" style="background:#fff"><input type="color" id="capFg" value="#ffffff"></label><div style="height:10px"></div><label class="dot" id="capStDot" title="Colore del contorno della caption" style="background:#000"><input type="color" id="capSt" value="#000000"></label>
       </div>
 
       <div class="phone">
@@ -273,7 +276,7 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
           <canvas id="bgCanvas"></canvas>
           <div class="cbar t"></div><div class="cbar b"></div>
           <canvas id="lyrCanvas"></canvas>
-          <div class="cap" id="cap" data-pos="top" contenteditable="true" spellcheck="false"></div>
+          <div class="cap" id="cap" data-pos="top" contenteditable="plaintext-only" spellcheck="false"></div>
           <button class="capClr" id="capClr" title="Cancella caption"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           <div id="noClip">Carica le tue clip con il pulsante <b>□</b> in alto a destra</div>
           <button class="corner" id="clipBtn" title="Clip video"></button>
@@ -428,7 +431,7 @@ function drawClip(x,i,W,H){
 const UI={
   on:false,show:'both',mix:false,set:['brat'],      // lyrics: attive, solo lyrics / + caption, Mix, stili scelti
   hide:[],off:0,                                      // righe dei lyrics tolte da questo video (id), correzione anticipo/ritardo (s)
-  capSize:'l',bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
+  capSize:'l',capFg:'#ffffff',capSt:'#000000',bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
   playing:true,t0:performance.now(),range:SEL_LEN,
 };
 const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:null,lines:null,trans:null,transPct:0},aud=$('aud');   // canzone caricata e parte selezionata
@@ -436,8 +439,8 @@ const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:nu
 // ─────────────────────────── modello di un video ───────────────────────────
 // Ogni video (anche le varianti) è un oggetto con queste impostazioni; l'editor lavora sempre su quello aperto.
 function liveV(){
-  return{clips:[...UI.clips],capSize:UI.capSize,bars:UI.bars,cutBeats:UI.cutBeats,cutLyrics:UI.cutLyrics,
-    caption:$('cap').textContent,capPos:$('cap').dataset.pos,
+  return{clips:[...UI.clips],capSize:UI.capSize,capFg:UI.capFg,capSt:UI.capSt,bars:UI.bars,cutBeats:UI.cutBeats,cutLyrics:UI.cutLyrics,
+    caption:capText(),capPos:$('cap').dataset.pos,
     on:UI.on,show:UI.show,mix:UI.mix,set:[...UI.set],hide:[...UI.hide],off:UI.off};
 }
 function cloneV(v,firstClip){   // stesse impostazioni e stesse clip, ma con una prima clip diversa
@@ -446,7 +449,7 @@ function cloneV(v,firstClip){   // stesse impostazioni e stesse clip, ma con una
 }
 function applyV(v){
   UI.clips=[...v.clips];UI.shownClip=null;UI.cutBeats=v.cutBeats;UI.cutLyrics=v.cutLyrics;
-  setCapSize(v.capSize);setBars(v.bars);
+  setCapSize(v.capSize);setCapColors(v.capFg||'#ffffff',v.capSt||'#000000');setBars(v.bars);
   $('cap').textContent=v.caption;setCapPos(v.capPos);
   UI.on=v.on;UI.show=v.show;UI.mix=v.mix;UI.set=[...v.set];
   UI.hide=[...(v.hide||[])];UI.off=v.off||0;
@@ -512,10 +515,14 @@ function drawThumb(c,v,t,anim){
   if(v.bars){const bh=(H-W*9/16)/2;x.fillStyle='#000';x.fillRect(0,0,W,bh);x.fillRect(0,H-bh,W,bh);}
   if(!(v.on&&v.show==='lyrics')&&v.caption.trim()){
     const fs=H*CAP_PX[v.capSize]/REF_H,out=[];let cur='';
-    x.font=`700 ${fs}px Montserrat`;x.fillStyle='#fff';x.textAlign='center';x.textBaseline='top';x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=fs*.3;
-    v.caption.split(/\s+/).forEach(w=>{const tt=cur?cur+' '+w:w;if(x.measureText(tt).width>W*.56&&cur){out.push(cur);cur=w;}else cur=tt;});if(cur)out.push(cur);
+    x.font=`700 ${fs}px Montserrat`;x.textAlign='center';x.textBaseline='top';
+    v.caption.replace(/\s+$/,'').split('\n').forEach(par=>{   // a capo dell'utente, poi a capo automatico sulla larghezza (56%)
+      cur='';const ws=par.trim().split(/\s+/).filter(Boolean);if(!ws.length){out.push('');return;}
+      ws.forEach(w=>{const tt=cur?cur+' '+w:w;if(x.measureText(tt).width>W*.56&&cur){out.push(cur);cur=w;}else cur=tt;});out.push(cur);
+    });
     const lh=fs*1.25,y0=capTop(v.capPos,v.bars,out.length*lh,H)+(lh-fs)/2;   // stessa posizione della preview (line-height 1.25)
-    out.forEach((l,i)=>x.fillText(l,W/2,y0+i*lh));x.shadowBlur=0;
+    x.lineJoin='round';x.lineWidth=4*H/REF_H;x.strokeStyle=v.capSt||'#000000';x.fillStyle=v.capFg||'#ffffff';   // contorno 2px come in preview (metà sotto il riempimento)
+    out.forEach((l,i)=>{x.strokeText(l,W/2,y0+i*lh);x.fillText(l,W/2,y0+i*lh);});
   }
   drawLyrics(x,W,H,v,t,anim);
 }
@@ -737,6 +744,14 @@ function buildStyles(){
 }
 
 // ─────────────────────────── caption: dimensione, posizione, testo scritto dall'utente ───────────────────────────
+// testo della caption con gli a capo scritti dall'utente (innerText li conserva, textContent no)
+const capText=()=>$('cap').innerText.replace(/\n$/,'');
+function setCapColors(fg,st){
+  UI.capFg=fg;UI.capSt=st;const c=$('cap');c.style.color=fg;c.style.webkitTextStroke='2px '+st;
+  $('capFg').value=fg;$('capSt').value=st;$('capFgDot').style.background=fg;$('capStDot').style.background=st;
+}
+$('capFg').oninput=e=>setCapColors(e.target.value,UI.capSt);
+$('capSt').oninput=e=>setCapColors(UI.capFg,e.target.value);
 function setCapSize(s){UI.capSize=s;$('cap').style.fontSize=CAP_PX[s]+'px';document.querySelectorAll('[data-size]').forEach(b=>b.classList.toggle('on',b.dataset.size===s));requestAnimationFrame(placeCapClr);}
 function setCapPos(p){$('cap').dataset.pos=p;document.querySelectorAll('[data-pos]').forEach(b=>b.classList.toggle('on',b.dataset.pos===p));requestAnimationFrame(placeCapClr);}
 function updateCapVis(){$('cap').classList.toggle('hide',UI.on&&UI.show==='lyrics');placeCapClr();}

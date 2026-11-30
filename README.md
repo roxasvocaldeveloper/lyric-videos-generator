@@ -183,7 +183,8 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
 - I lyrics restano dentro la zona sicura di TikTok (`SAFE` in `lyrics-engine.js`): non finiscono sotto le icone a destra né sotto la descrizione in basso.
 
 ### Caption
-- La caption è testo libero, scritto dall'utente direttamente sul video (niente caption preimpostate). La piccola × sotto il testo (sopra, se la caption è in basso) la cancella.
+- La caption è testo libero, scritto dall'utente direttamente sul video (niente caption preimpostate; `contenteditable="plaintext-only"`). Gli **a capo** scritti con Invio vengono mantenuti (`capText()` usa `innerText`, CSS `white-space:pre-wrap`); oltre a quelli il testo va a capo da solo al 56% della larghezza. La piccola × sotto il testo (sopra, se la caption è in basso) la cancella.
+- I due pallini sotto le dimensioni scelgono il **colore del testo** e il **colore del contorno** (2 px, come in soundvertise-virality): default bianco con contorno nero (`setCapColors()`).
 - Le barre a sinistra del telefono scelgono la dimensione (`CAP_PX`); a destra si sceglie la posizione: alto, centro o basso.
 - **Altezze come in soundvertise-virality** (`CAP_Y` / `capTop()`, margine 2% sopra e sotto, posizioni 20/40/60 dell'area): bordo superiore al **21,2%** dell'altezza in alto, testo **centrato sul 50%** al centro, bordo superiore al **59,6%** in basso; in basso **con le barre cinematic** la caption va dentro la barra nera inferiore, al **67,8%**. Interlinea 1,25. Preview (CSS) ed export (`drawThumb`) usano le stesse regole.
 
@@ -224,7 +225,9 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
   clips: [3, 0, 5],                 // ordine delle clip: indici in CLIPS (nel sito: id delle clip)
   capSize: 's' | 'm' | 'l',         // dimensione caption → CAP_PX = {s:10, m:12, l:14} px su preview alta 502
   capPos: 'top' | 'center' | 'bottom', // posizione caption → capTop(): bordo superiore a .212·H / testo centrato su .5·H / .596·H (con le barre .678·H)
-  caption: 'POV: …',                // testo della caption
+  caption: 'riga 1\nriga 2',        // testo della caption, con gli a capo dell'utente (\n)
+  capFg: '#ffffff',                 // colore del testo della caption
+  capSt: '#000000',                 // colore del contorno (2 px su preview alta 502 → 2·H/502)
   bars: false,                      // barre cinematic
   cutBeats: 0 | 1 | 2 | 4 | 8,      // cambio video ogni N battiti (0 = off)
   cutLyrics: true,                  // cambio video a ogni riga (vale solo se on && cutBeats === 0)
@@ -417,7 +420,7 @@ for (let f = 0; f < (end - start) * fps; f++) {
   ctx.clearRect(0, 0, W, H);
   drawClip(ctx, clipAt(v, t), W, H);       // frame della clip, modalità cover
   if (v.bars) { /* bande nere: altezza (H - W*9/16)/2 sopra e sotto */ }
-  if (!(v.on && v.show === 'lyrics')) { /* caption: font Montserrat 700, size CAP_PX[v.capSize] * H/502, interlinea 1,25, bordo superiore capTop(v.capPos, v.bars, altezzaTesto, H) */ }
+  if (!(v.on && v.show === 'lyrics')) { /* caption: font Montserrat 700, size CAP_PX[v.capSize] * H/502, interlinea 1,25, a capo su \n e al 56% della larghezza, colore capFg, contorno capSt di 2·H/502 px, bordo superiore capTop(v.capPos, v.bars, altezzaTesto, H) */ }
   if (v.on) {
     const seg = segmentsOf(v).filter(s => t >= s.time).pop();
     if (seg) LyricsEngine.drawLine(ctx, W, H, {
