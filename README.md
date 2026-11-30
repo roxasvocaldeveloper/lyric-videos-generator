@@ -3,7 +3,7 @@
 Prototipo funzionante dell'editor **"Submit to Virality"** di Soundvertise, con l'aggiunta di:
 
 - lyrics animati sul video (17 stili);
-- lyrics trascritti in automatico dalla canzone (Whisper nel browser), correggibili, oppure sync manuale;
+- lyrics trascritti in automatico dalla canzone (whisper-large-v3-turbo in locale, o Whisper nel browser), correggibili riga per riga;
 - cambi video a tempo di musica (BPM);
 - fino a 7 varianti dello stesso video;
 - template;
@@ -108,8 +108,8 @@ Tutto lo stato vive in pochi oggetti globali dentro lo script di `index.html`:
 
 | Oggetto | Contenuto |
 |---|---|
-| `UI` | Impostazioni del **video aperto** nell'editor: lyrics, stili, sync, caption, barre, cambi video, clip; inoltre lo stato di riproduzione e del sync manuale. |
-| `AUD` | Canzone: `file`, durata `dur`, selezione `rs`/`re` (secondi assoluti), `peaks` della waveform, analisi `beat` e `grid` dei battiti nella selezione. |
+| `UI` | Impostazioni del **video aperto** nell'editor: lyrics (stili, righe tolte, correzione `off`), caption, barre, cambi video, clip; inoltre lo stato di riproduzione. |
+| `AUD` | Canzone: `file`, durata `dur`, selezione `rs`/`re` (secondi assoluti), `peaks` della waveform, analisi `beat` e `grid` dei battiti nella selezione, parole trascritte `words` e **righe dei lyrics di tutta la canzone `lines`** (§6.1), in comune tra tutti i video. |
 | `CLIPS` | Tutte le clip caricate: `{name, url, el, mine}`. `el` è un `<video>` muto in loop; i video fanno riferimento alle clip con il loro **indice** in questo array. |
 | `VIDS` | Le varianti: `{list:[video,…], cur}`. Vuoto finché non si preme *+ 6 video*. |
 | `COLLS` | Collezioni dell'utente in *My videos*: `{name, clips:[indici in CLIPS]}`. |
@@ -132,7 +132,7 @@ Le varianti si salvano in automatico: a ogni frame `VIDS.list[VIDS.cur] = liveV(
 
 | Funzione | Restituisce |
 |---|---|
-| `segmentsOf(v)` | Le righe con `{text, time, dur, wt, style}`: inizio della riga, durata, tempi di ogni parola e stile (con *Mix* gli stili si alternano per riga). Applica già la correzione `off`. Le righe non ancora sincronizzate vengono distribuite in modo uniforme. |
+| `segmentsOf(v)` | Le righe con `{text, time, dur, wt, style}`: inizio della riga, durata, tempi di ogni parola e stile (con *Mix* gli stili si alternano per riga). Prende le righe di `AUD.lines` che si sentono nella selezione e che il video non ha tolto (`visibleLines(v)`); applica già la correzione `off`. Se il testo di una riga è stato cambiato e il numero di parole non torna, le parole vengono distribuite sulla riga. |
 | `lyricsY(v)` | Posizione verticale dei lyrics in %, scelta per non coprire la caption e per stare nella banda del video con le barre cinematic. |
 | `beatCuts(N)` | Istanti dei cambi video "ogni N battiti", in secondi dall'inizio della selezione. |
 | `clipAt(v, t)` | Indice della clip visibile al tempo `t`. |
@@ -157,7 +157,7 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
 ### Canzone e selezione
 - L'icona ↑ carica il file (qualsiasi formato decodificabile dal browser: mp3, wav, m4a…).
 - La selezione parte da 8 s (`SEL_LEN`). Si può trascinare, spostare cliccando sulla waveform e ridimensionare dai cursori laterali, da 2 a 15 s (`SEL_MIN`/`SEL_MAX`). L'anteprima va in loop sulla selezione.
-- Cambiando la selezione i lyrics si rifanno da soli per la nuova parte, dalla trascrizione già pronta (`rangeChanged()` → `lyricsAllVideos(true)`).
+- Cambiando la selezione si vedono le righe della nuova parte (`rangeChanged()` → `lyrUI()`): le righe hanno i tempi della canzone intera, quindi le correzioni restano.
 
 ### BPM
 - Al caricamento `BeatDetect.analyze()` analizza la canzone intera (meno di 1 s per 3–4 minuti).
@@ -167,22 +167,25 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
 ### Lyrics
 - *Add lyrics* (pulsante viola) apre il blocco.
 - *Solo lyrics* nasconde la caption; *Lyrics + caption* la tiene come hook.
-- Il testo va scritto **una frase per riga**: ogni riga appare da sola sul video.
 - **Trascrizione automatica** (come fa 0dB.studio): appena si carica la canzone, Whisper trascrive **tutta la canzone** in background (`transcribe()` → `AUD.words`), senza bloccare l'editor. La percentuale compare nel blocco lyrics.
-  - Il testo della parte selezionata si riempie da solo, diviso in **righe per frase** (`groupWords`: riga nuova su pause della voce, punteggiatura e parole maiuscole; frasi oltre 7 parole / 32 caratteri tagliate nel punto più naturale, meglio prima di "I"; parole quasi simultanee distribuite), già a tempo parola per parola.
-  - Se l'utente **corregge il testo**, le sue righe vengono rimesse a tempo all'istante sulle parole trascritte (`alignLines`), senza rifare Whisper. Il link *ripristina trascrizione* torna al testo automatico.
-  - Se si sposta la selezione: il testo automatico si rifà per la nuova parte; il testo corretto resta finché corrisponde alla voce (almeno il 40% delle parole ritrovate), altrimenti torna la trascrizione della nuova parte.
-  - *Sync automatico* rimette a tempo il testo attuale (o riprova la trascrizione se era fallita).
-  - Ogni video ha il flag `auto` (testo dalla trascrizione o corretto a mano); tutte le varianti si aggiornano insieme.
-- **Sync manuale**: la selezione riparte e l'utente batte SPAZIO, o tocca il video, all'inizio di ogni frase. ESC annulla. Si ottengono solo i tempi delle righe; le parole vengono distribuite nella riga.
+  - Le parole diventano **righe brevi di tutta la canzone** (`groupWords`: riga nuova su pause della voce, punteggiatura e parole maiuscole; frasi oltre 7 parole / 32 caratteri tagliate nel punto più naturale, meglio prima di "I"), salvate in `AUD.lines` con i tempi assoluti di ogni parola. È lo stesso modello di soundvertise-virality.
+  - Con i tempi allineati sulla voce (server con `align_words`) ogni parola compare **0,15 s prima**, come in soundvertise-virality, così si legge mentre inizia a cantarla.
+  - Se la trascrizione non riesce, il messaggio ha il link *riprova*.
+- **Modifica delle righe** (come in soundvertise-virality): il blocco mostra **una casella per riga** della parte selezionata (l'elenco scorre dopo ~5 righe).
+  - Scrivere in una casella corregge la riga **per tutti i video** (`AUD.lines[].text`).
+  - **Invio** divide la riga dove c'è il cursore (`splitLyric()`, stessa regola di `splitLine` in soundvertise-virality): la seconda parte parte quando si canta la sua prima parola; se il testo è cambiato, in proporzione alla lunghezza del testo. Chi aveva tolto la riga toglie tutte e due le parti.
+  - **×** toglie la riga **solo dal video aperto** (`v.hide`).
+  - Spostando la selezione le correzioni restano. Nessuna riga nella parte scelta → "Nessun lyric in questa parte della canzone".
+  - Senza canzone ci sono 4 righe di esempio (`DEMO`).
+  - Il sync manuale (SPAZIO) e i pulsanti *Sync automatico / manuale* sono stati tolti, come in soundvertise-virality.
 - **Lyrics in anticipo o in ritardo?** −/+ sposta tutto di 0,05 s alla volta. Il valore è salvato in `off`.
 - **Stili**: griglia con 17 stili. Con *Mix* se ne scelgono più di uno, alternati una riga per stile.
 - I lyrics restano dentro la zona sicura di TikTok (`SAFE` in `lyrics-engine.js`): non finiscono sotto le icone a destra né sotto la descrizione in basso.
 
 ### Caption
-- La caption è testo libero, modificabile direttamente sul video.
-- Il pulsante blu attaccato alla caption cicla tra 3 testi preimpostati (`CAPTIONS`).
-- Le barre a sinistra del telefono scelgono la dimensione (`CAP_PX`); a destra si sceglie la posizione: alto, centro o basso (`CAP_Y`).
+- La caption è testo libero, scritto dall'utente direttamente sul video (niente caption preimpostate). La piccola × sotto il testo (sopra, se la caption è in basso) la cancella.
+- Le barre a sinistra del telefono scelgono la dimensione (`CAP_PX`); a destra si sceglie la posizione: alto, centro o basso.
+- **Altezze come in soundvertise-virality** (`CAP_Y` / `capTop()`, margine 2% sopra e sotto, posizioni 20/40/60 dell'area): bordo superiore al **21,2%** dell'altezza in alto, testo **centrato sul 50%** al centro, bordo superiore al **59,6%** in basso; in basso **con le barre cinematic** la caption va dentro la barra nera inferiore, al **67,8%**. Interlinea 1,25. Preview (CSS) ed export (`drawThumb`) usano le stesse regole.
 
 ### Video
 - **Barre cinematic**: bande nere sopra e sotto (video 16:9 dentro il 9:16).
@@ -220,9 +223,8 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
 {
   clips: [3, 0, 5],                 // ordine delle clip: indici in CLIPS (nel sito: id delle clip)
   capSize: 's' | 'm' | 'l',         // dimensione caption → CAP_PX = {s:10, m:12, l:14} px su preview alta 502
-  capPos: 'top' | 'center' | 'bottom', // posizione caption → CAP_Y = {top:.21, center:.48, bottom:.77} (frazione altezza; per 'bottom' è il bordo inferiore: la caption cresce verso l'alto)
+  capPos: 'top' | 'center' | 'bottom', // posizione caption → capTop(): bordo superiore a .212·H / testo centrato su .5·H / .596·H (con le barre .678·H)
   caption: 'POV: …',                // testo della caption
-  capI: -1,                         // indice della caption preimpostata in uso (-1 = testo libero)
   bars: false,                      // barre cinematic
   cutBeats: 0 | 1 | 2 | 4 | 8,      // cambio video ogni N battiti (0 = off)
   cutLyrics: true,                  // cambio video a ogni riga (vale solo se on && cutBeats === 0)
@@ -230,14 +232,22 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
   show: 'lyrics' | 'both',          // solo lyrics / lyrics + caption
   mix: false,                       // più stili alternati
   set: ['brat'],                    // stili scelti (chiavi di LyricsEngine.STYLES); riga i → set[i % set.length]
-  text: 'riga 1\nriga 2',           // lyrics, una frase per riga (le righe vuote sono ignorate)
-  times: [0.12, 1.85] | null,       // inizio di ogni riga, in SECONDI DALL'INIZIO DELLA SELEZIONE (null = non sincronizzate)
-  wts: [[0.12, 0.40], [1.85, 2.1, 2.3]] | null, // inizio di ogni parola (dalla trascrizione)
-  auto: true,                       // testo preso dalla trascrizione (false = scritto/corretto dall'utente)
-  sync: 'auto' | 'man' | null,
-  off: 0                            // correzione utente in secondi, da sommare a times e wts
+  hide: [12, 13],                   // id delle righe di AUD.lines tolte da questo video (×)
+  off: 0                            // correzione utente in secondi (lyrics in anticipo/ritardo)
 }
 ```
+
+Le righe dei lyrics **non** stanno nel video ma nella canzone, in comune tra tutti i video (come in soundvertise-virality):
+
+```js
+AUD.lines = [
+  { id: 12, start: 31.4, end: 33.0, text: 'you look so pretty',   // SECONDI ASSOLUTI nella canzone
+    words: [31.4, 31.7, 31.9, 32.3] | null },                      // inizio di ogni parola (null = distribuite sulla riga)
+  …
+]
+```
+
+Ogni video mostra le righe con `end > selezione.start && start < selezione.end`, non vuote e non in `hide`; lo stile della riga dipende dalla sua posizione nella canzone.
 
 ### 6.2 Progetto da inviare al backend (proposta)
 
@@ -247,7 +257,8 @@ Nel prototipo i video si esportano nel browser (§5, *Download*). Per generarli 
 {
   song: { file: AUD.file /* da caricare */, start: AUD.rs, end: AUD.re, bpm: AUD.beat?.bpm, beatsConfident: AUD.beat?.confident },
   beatGrid: AUD.grid,               // istanti assoluti dei battiti nella selezione (servono se un video ha cutBeats)
-  videos: allVideos()               // array di oggetti video (§6.1) con clips → id reali delle clip
+  videos: allVideos(),              // array di oggetti video (§6.1) con clips → id reali delle clip
+  lyrics: AUD.lines                 // righe dei lyrics di tutta la canzone, tempi assoluti (§6.1)
 }
 ```
 
@@ -261,7 +272,7 @@ Nel prototipo i video si esportano nel browser (§5, *Download*). Per generarli 
 
 Oggi sono salvati in `localStorage` con la chiave `virality.templates`. **Vanno salvati sull'account** (`TEMPLATES`, `saveTemplates()`).
 
-> Nota: un template contiene anche `times`/`wts` e `text`. Applicato a una canzone o a una selezione diversa, quei tempi non corrispondono più. Decidete se in quel caso azzerare il sync (`times = wts = null`, `sync = null`) o mantenerlo.
+> Nota: un template non contiene i lyrics (sono della canzone). Le righe tolte (`hide`) vengono azzerate quando si applica il template.
 
 ### 6.4 Clip e collezioni
 
@@ -310,10 +321,10 @@ const t = await whisperTranscribe(file, {
 // t.words    = [{w:'parola', start:12.34, end:12.71}, …]   SECONDI ASSOLUTI nella canzone
 // t.language = 'en'
 
-// 2) caption brevi per la parte selezionata (2–5 parole, spezzate sulle pause e sulla punteggiatura)
-const groups = groupWords(t.words.filter(w => w.start >= start && w.start < end));
+// 2) righe brevi di tutta la canzone (spezzate sulle pause e sulla punteggiatura) → AUD.lines in index.html
+const groups = groupWords(t.words);
 
-// 3) righe scritte o corrette dall'utente → tempi, all'istante, usando le parole già trascritte
+// 3) (non più usato dall'editor) righe scritte dall'utente → tempi, usando le parole già trascritte
 const r = alignLines(['riga 1', 'riga 2'], t.words, start, end);
 // r.lineTimes = [sec, …], r.wordTimes = [[sec, …], …], r.matched = 0–1 (quota di parole ritrovate)
 
@@ -321,7 +332,7 @@ const r = alignLines(['riga 1', 'riga 2'], t.words, start, end);
 await whisperAlign(file, start, end, lines, {onStatus});
 ```
 
-L'editor converte i tempi in relativi alla selezione (`- AUD.rs`) prima di salvarli in `times`/`wts` (`lyricsFor()` in `index.html`).
+L'editor tiene i tempi assoluti in `AUD.lines`; `segmentsOf()` li rende relativi alla selezione (`- AUD.rs`).
 
 Come funziona:
 
@@ -406,7 +417,7 @@ for (let f = 0; f < (end - start) * fps; f++) {
   ctx.clearRect(0, 0, W, H);
   drawClip(ctx, clipAt(v, t), W, H);       // frame della clip, modalità cover
   if (v.bars) { /* bande nere: altezza (H - W*9/16)/2 sopra e sotto */ }
-  if (!(v.on && v.show === 'lyrics')) { /* caption: font Montserrat 700, size CAP_PX[v.capSize] * H/502, y = CAP_Y[v.capPos]*H, per 'bottom' meno l'altezza del testo */ }
+  if (!(v.on && v.show === 'lyrics')) { /* caption: font Montserrat 700, size CAP_PX[v.capSize] * H/502, interlinea 1,25, bordo superiore capTop(v.capPos, v.bars, altezzaTesto, H) */ }
   if (v.on) {
     const seg = segmentsOf(v).filter(s => t >= s.time).pop();
     if (seg) LyricsEngine.drawLine(ctx, W, H, {
@@ -425,7 +436,7 @@ for (let f = 0; f < (end - start) * fps; f++) {
 Cose da rispettare:
 
 - **`refHeight`** è l'altezza alla quale corrispondono le dimensioni dei font. In anteprima è l'altezza della preview, ~502 px CSS, con il canvas a `502 × devicePixelRatio`. Nel render a 1920 px di altezza bisogna passare `refHeight: 1920`, così le proporzioni restano identiche. In generale va passata la stessa altezza del canvas su cui si disegna. Lo stesso vale per la caption: `CAP_PX × H / 502`.
-- **Tempi**: `times`, `wts` e `segmentsOf()` sono in secondi **dall'inizio della selezione**, con `off` già sommato da `segmentsOf()`. **Non** va applicata `OUT_LAT`: è una compensazione dei soli altoparlanti in anteprima.
+- **Tempi**: `AUD.lines` è in secondi assoluti; `segmentsOf()` restituisce secondi **dall'inizio della selezione**, con `off` già sommato da `segmentsOf()`. **Non** va applicata `OUT_LAT`: è una compensazione dei soli altoparlanti in anteprima.
 - **Cambi video**: `clipAt()` usa `beatCuts()`, che legge `AUD.grid` e `AUD.beat`. Nel render bisogna usare la `beatGrid` del payload (stessa logica: `grid.filter((_, i) => i % N === 0).map(x => x - start)`) oppure il passo fisso N × 0,5 s se `beatsConfident` è false.
 - **Clip**: le clip vanno in loop. L'anteprima mostra ogni clip dal punto in cui si trova il suo `<video>` in loop; nel render conviene far ripartire ogni clip da 0 al suo cambio, o da un punto scelto.
 - **Dove renderizzare**:

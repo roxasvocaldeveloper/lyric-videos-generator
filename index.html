@@ -50,23 +50,20 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
 
 .phone{width:286px;height:508px;border-radius:30px;border:3px solid #3b2350;box-shadow:0 0 50px rgba(139,76,183,.12);overflow:hidden;position:relative;background:#000;}
 #videoCon{position:absolute;inset:0;}
-#videoCon.tapping{cursor:pointer;}
 #bgCanvas{position:absolute;inset:0;width:100%;height:100%;}   /* clip del video (le clip caricate, o quelle di esempio) */
 .cbar{position:absolute;left:0;right:0;height:calc(50% - 286px*9/32);background:#000;z-index:4;display:none;}   /* barre cinematic: resta una banda 16:9 */
 .cbar.t{top:0;}.cbar.b{bottom:0;}
 .bars .cbar{display:block;}
 #lyrCanvas{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;}
-.cap{position:absolute;left:0;right:0;text-align:center;font:700 14px Montserrat;text-shadow:0 1px 4px rgba(0,0,0,.6);z-index:6;outline:none;padding:0 22%;}
-.cap[data-pos=top]{top:21%;}.cap[data-pos=center]{top:48%;}.cap[data-pos=bottom]{top:auto;bottom:23%;}   /* in basso cresce verso l'alto: le caption lunghe non coprono il nome utente */
+.cap{position:absolute;left:0;right:0;text-align:center;font:700 14px/1.25 Montserrat;text-shadow:0 1px 4px rgba(0,0,0,.6);z-index:6;outline:none;padding:0 22%;}
+/* altezze come in soundvertise-virality (CAP_Y): in alto 21,2% · al centro centrata sul 50% · in basso 59,6%, con le barre dentro la barra nera inferiore (67,8%) */
+.cap[data-pos=top]{top:21.2%;}.cap[data-pos=center]{top:50%;transform:translateY(-50%);}.cap[data-pos=bottom]{top:59.6%;}.bars .cap[data-pos=bottom]{top:67.8%;}
 .cap:empty::before{content:'Type your caption here';opacity:.45;}
-.cap.hide,.capBtn.hide,.capClr.hide{display:none;}
+.cap.hide,.capClr.hide{display:none;}
 .capClr{position:absolute;width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.55);background:rgba(0,0,0,.45);z-index:9;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;}
 .capClr svg{width:10px;height:10px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;}
 .capClr:hover{background:rgba(0,0,0,.65);border-color:#fff;}
 .capClr:disabled{opacity:.35;cursor:default;}
-.capBtn{position:absolute;width:32px;height:32px;border-radius:8px;border:none;background:var(--b);z-index:9;display:flex;align-items:center;justify-content:center;transform:translateX(-50%);box-shadow:0 2px 8px rgba(0,0,0,.35);}
-.capBtn svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;}
-.capBtn:hover{filter:brightness(1.12);}
 .corner{position:absolute;top:12px;right:12px;width:22px;height:22px;border-radius:5px;border:2px solid #b989e8;z-index:10;background:transparent;}
 .corner:hover{background:rgba(185,137,232,.25);}
 #noClip{position:absolute;left:0;right:0;top:44%;text-align:center;font:500 12px Montserrat;color:var(--tx3);z-index:3;padding:0 18%;line-height:1.5;}
@@ -118,8 +115,16 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
 /* ── blocco lyrics ── */
 #lyrCard{display:none;}#lyrCard.open{display:block;}
 .lyr-body{display:flex;flex-direction:column;gap:14px;}
-textarea{width:100%;background:#141414;border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--tx);font:13px/1.55 Montserrat;resize:vertical;outline:none;}
-textarea:focus{border-color:var(--p);}
+/* una casella per riga dei lyrics: Invio divide la riga, × la toglie da questo video */
+.lyrList{display:flex;flex-direction:column;gap:6px;max-height:206px;overflow-y:auto;padding-right:2px;}
+.lyrRow{display:flex;align-items:center;gap:6px;}
+.lyrRow input{flex:1;min-width:0;background:#141414;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--tx);font:13px Montserrat;outline:none;}
+.lyrRow input:focus{border-color:var(--p);}
+.lyrRow button{flex:none;width:26px;height:26px;border-radius:6px;border:1px solid var(--line);background:#141414;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;}
+.lyrRow button svg{width:10px;height:10px;fill:none;stroke:var(--tx3);stroke-width:2.6;stroke-linecap:round;}
+.lyrRow button:hover{border-color:#fff;}.lyrRow button:hover svg{stroke:#fff;}
+.lyrEmpty{text-align:center;font-size:12px;color:var(--tx3);padding:10px 0;}
+.lyrHint{font-size:11px;color:var(--tx3);text-align:center;margin-top:-6px;}
 .st-msg{text-align:center;font-size:12px;color:var(--tx3);margin-top:-4px;}
 .st-msg .ok{color:#4ade80;}
 .st-msg kbd{display:inline-block;background:#262626;border:1px solid #3a3a3a;border-radius:4px;padding:1px 6px;font:700 10px Montserrat;color:#fff;margin:0 2px;}
@@ -269,7 +274,6 @@ textarea:focus{border-color:var(--p);}
           <div class="cbar t"></div><div class="cbar b"></div>
           <canvas id="lyrCanvas"></canvas>
           <div class="cap" id="cap" data-pos="top" contenteditable="true" spellcheck="false"></div>
-          <button class="capBtn" id="capBtn" title="Cambia caption"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15"/><path d="M4 20v-5h5"/></svg></button>
           <button class="capClr" id="capClr" title="Cancella caption"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           <div id="noClip">Carica le tue clip con il pulsante <b>□</b> in alto a destra</div>
           <button class="corner" id="clipBtn" title="Clip video"></button>
@@ -322,14 +326,8 @@ textarea:focus{border-color:var(--p);}
             <button class="pill is-unsel" data-show="lyrics">Solo lyrics</button>
             <button class="pill is-sel" data-show="both">Lyrics + caption</button>
           </div>
-          <textarea id="lyrTA" rows="3" placeholder="Carica la canzone: i lyrics vengono trascritti da soli (una riga = una caption)">i'm in the corner wishing
-when i see you at night
-you look so pretty
-wanna be happy</textarea>
-          <div class="pills">
-            <button class="pill ghost" id="syncAuto">Sync automatico</button>
-            <button class="pill ghost" id="syncMan">Sync manuale</button>
-          </div>
+          <div class="lyrList" id="lyrList"></div>
+          <div class="lyrHint">Suggerimento: metti il cursore dove la riga deve andare a capo e premi Invio</div>
           <div class="st-msg" id="syncSt"></div>
           <div class="offRow" id="offRow">Lyrics in anticipo o in ritardo?<button data-off="-0.05" title="Mostra i lyrics prima">−</button><b id="offV"></b><button data-off="0.05" title="Mostra i lyrics dopo">+</button></div>
           <div class="styles" id="styles"></div>
@@ -413,13 +411,11 @@ const STYLES=LyricsEngine.STYLES;
 const MAX_VIDEOS=7;                          // video principale + 6
 const SEL_LEN=8,SEL_MIN=2,SEL_MAX=15;        // parte selezionata: 8 s all'inizio, ridimensionabile da 2 a 15 s
 const CAP_PX={s:10,m:12,l:14};               // dimensioni caption (pulsanti TT)
-const CAP_Y={top:.21,center:.48,bottom:.77}; // posizione caption (frazione dell'altezza): bordo superiore; per 'bottom' bordo inferiore
+// posizione caption, come in soundvertise-virality (margine 2% sopra e sotto, posizioni 20/40/60 dell'area):
+// bordo superiore della caption in frazione dell'altezza; 'center' è centrata sul 50%; 'bottom' con le barre va nella barra nera inferiore
+const CAP_Y={top:.212,center:.5,bottom:.596,bottomBars:.678};
+function capTop(pos,bars,h,H){return pos==='center'?CAP_Y.center*H-h/2:pos==='bottom'?(bars?CAP_Y.bottomBars:CAP_Y.bottom)*H:CAP_Y.top*H;}   // h: altezza del testo
 const CUTS=[0,1,2,4,8];                      // cambio video a tempo: OFF → ogni 1, 2, 4, 8 battiti
-const CAPTIONS=['this remix in the club >>>',"POV: it's 2AM and this song comes on",'my type of song for late drives',
-  // test: caption lunghe (3–4 righe)
-  "POV: you finally found the song that's been stuck in your head all week",
-  'when the beat drops and the whole car screams every single word',
-  'this song at 3AM hits different and nobody talks about it'];
 const CLIPS=[];   // clip usate: {name,url,el,mine} (el = <video> muto in loop; mine = caricata dall'utente)
 // disegna la clip i in modalità "cover" (nero se non ci sono clip o non è ancora pronta)
 function drawClip(x,i,W,H){
@@ -431,47 +427,52 @@ function drawClip(x,i,W,H){
 // ─────────────────────────── stato dell'editor (video aperto) ───────────────────────────
 const UI={
   on:false,show:'both',mix:false,set:['brat'],      // lyrics: attive, solo lyrics / + caption, Mix, stili scelti
-  times:null,wts:null,sync:null,off:0,               // tempi righe/parole (secondi dall'inizio della selezione), 'auto'|'man', correzione (s)
-  auto:true,                                          // testo preso dalla trascrizione (false = scritto/corretto dall'utente)
-  capSize:'l',capI:-1,bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
-  playing:true,t0:performance.now(),range:SEL_LEN,tap:{on:false,i:0},
+  hide:[],off:0,                                      // righe dei lyrics tolte da questo video (id), correzione anticipo/ritardo (s)
+  capSize:'l',bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
+  playing:true,t0:performance.now(),range:SEL_LEN,
 };
-const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:null,trans:null,transPct:0},aud=$('aud');   // canzone caricata e parte selezionata
+const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:null,lines:null,trans:null,transPct:0},aud=$('aud');   // canzone caricata e parte selezionata
 
 // ─────────────────────────── modello di un video ───────────────────────────
 // Ogni video (anche le varianti) è un oggetto con queste impostazioni; l'editor lavora sempre su quello aperto.
 function liveV(){
   return{clips:[...UI.clips],capSize:UI.capSize,bars:UI.bars,cutBeats:UI.cutBeats,cutLyrics:UI.cutLyrics,
-    caption:$('cap').textContent,capPos:$('cap').dataset.pos,capI:UI.capI,
-    on:UI.on,show:UI.show,mix:UI.mix,set:[...UI.set],text:$('lyrTA').value,
-    times:UI.times&&[...UI.times],wts:UI.wts&&UI.wts.map(a=>[...a]),sync:UI.sync,off:UI.off,auto:UI.auto};
+    caption:$('cap').textContent,capPos:$('cap').dataset.pos,
+    on:UI.on,show:UI.show,mix:UI.mix,set:[...UI.set],hide:[...UI.hide],off:UI.off};
 }
 function cloneV(v,firstClip){   // stesse impostazioni e stesse clip, ma con una prima clip diversa
   const rest=v.clips.filter(x=>x!==firstClip);
-  return{...v,set:[...v.set],times:v.times&&[...v.times],wts:v.wts&&v.wts.map(a=>[...a]),clips:firstClip==null?[...v.clips]:[firstClip,...shuffle(rest)]};
+  return{...v,set:[...v.set],hide:[...v.hide],clips:firstClip==null?[...v.clips]:[firstClip,...shuffle(rest)]};
 }
 function applyV(v){
-  UI.clips=[...v.clips];UI.shownClip=null;UI.cutBeats=v.cutBeats;UI.cutLyrics=v.cutLyrics;UI.capI=v.capI;
+  UI.clips=[...v.clips];UI.shownClip=null;UI.cutBeats=v.cutBeats;UI.cutLyrics=v.cutLyrics;
   setCapSize(v.capSize);setBars(v.bars);
   $('cap').textContent=v.caption;setCapPos(v.capPos);
   UI.on=v.on;UI.show=v.show;UI.mix=v.mix;UI.set=[...v.set];
-  $('lyrTA').value=v.text;UI.times=v.times&&[...v.times];UI.wts=v.wts&&v.wts.map(a=>[...a]);UI.sync=v.sync;UI.off=v.off||0;UI.auto=!!v.auto;
-  lyricsUI();showUI();buildStyles();syncUI();cutUI();renderClipPop();restart();
+  UI.hide=[...(v.hide||[])];UI.off=v.off||0;
+  lyricsUI();showUI();buildStyles();lyrUI();cutUI();renderClipPop();restart();
 }
-const linesOf=v=>v.text.split('\n').map(s=>s.trim()).filter(Boolean);
-const lines=()=>linesOf({text:$('lyrTA').value});
-
-// righe con tempo di inizio, durata, tempi delle parole e stile
+// Lyrics come in soundvertise-virality: righe di TUTTA la canzone, con tempi assoluti (secondi dall'inizio del brano),
+// in comune tra tutti i video: AUD.lines=[{id,start,end,text,words:[inizio di ogni parola]|null}].
+// Ogni video mostra solo le righe della parte selezionata e può toglierne alcune (v.hide = id tolti).
+let LID=0;
+const lineOf=(start,end,text,words)=>({id:++LID,start,end,text,words:words||null});
+const DEMO=["i'm in the corner wishing",'when i see you at night','you look so pretty','wanna be happy'];   // senza canzone
+AUD.lines=DEMO.map((t,i)=>lineOf(i*2,i*2+2,t));
+const selStart=()=>AUD.file?AUD.rs:0;
+// righe visibili in un video: non tolte, non vuote, che si sentono nella parte selezionata (i = posizione nella canzone)
+function visibleLines(v){
+  const rs=selStart(),re=rs+UI.range;
+  return(AUD.lines||[]).map((l,i)=>({...l,i})).filter(l=>!v.hide.includes(l.id)&&l.text.trim()&&l.end>rs&&l.start<re);
+}
+// righe con tempo di inizio, durata, tempi delle parole e stile (secondi dall'inizio della selezione)
 function segmentsOf(v){
-  const L=linesOf(v),n=L.length;
-  return L.map((text,i)=>{
-    let t0,d;
-    const off=v.times?(v.off||0):0;   // correzione anticipo/ritardo scelta dall'utente
-    if(v.times){t0=v.times[i];if(t0==null)return null;const nx=v.times.slice(i+1).find(x=>x!=null);d=Math.max(.3,(nx!=null?nx:UI.range)-t0);t0+=off;}
-    else{d=UI.range/n;t0=i*d;}   // non ancora sincronizzate: distribuite in modo uniforme
-    const w=text.split(/\s+/).filter(Boolean),real=v.wts&&v.wts[i]&&v.wts[i].length===w.length;
-    return{text,time:t0,dur:d,wt:real?v.wts[i].map(x=>x+off):w.map((_,k)=>t0+k/w.length*d*.7),style:v.set[i%v.set.length]};
-  }).filter(Boolean);
+  const rs=selStart(),off=v.off||0,L=visibleLines(v);
+  return L.map((l,k)=>{
+    const t0=Math.max(0,l.start-rs)+off,nx=L[k+1]?Math.max(0,L[k+1].start-rs)+off:UI.range,d=Math.max(.3,nx-t0);
+    const text=l.text.trim(),w=text.split(/\s+/),real=l.words&&l.words.length===w.length;   // testo cambiato: parole distribuite sulla riga
+    return{text,time:t0,dur:d,wt:real?l.words.map(x=>x-rs+off):w.map((_,j)=>t0+j/w.length*d*.7),style:v.set[l.i%v.set.length]};
+  });
 }
 // posizione verticale dei lyrics (%), per non sovrapporsi alla caption
 function lyricsY(v){
@@ -513,14 +514,13 @@ function drawThumb(c,v,t,anim){
     const fs=H*CAP_PX[v.capSize]/REF_H,out=[];let cur='';
     x.font=`700 ${fs}px Montserrat`;x.fillStyle='#fff';x.textAlign='center';x.textBaseline='top';x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=fs*.3;
     v.caption.split(/\s+/).forEach(w=>{const tt=cur?cur+' '+w:w;if(x.measureText(tt).width>W*.56&&cur){out.push(cur);cur=w;}else cur=tt;});if(cur)out.push(cur);
-    const y0=CAP_Y[v.capPos]*H-(v.capPos==='bottom'?out.length*fs*1.25:0);
-    out.forEach((l,i)=>x.fillText(l,W/2,y0+i*fs*1.25));x.shadowBlur=0;
+    const lh=fs*1.25,y0=capTop(v.capPos,v.bars,out.length*lh,H)+(lh-fs)/2;   // stessa posizione della preview (line-height 1.25)
+    out.forEach((l,i)=>x.fillText(l,W/2,y0+i*lh));x.shadowBlur=0;
   }
   drawLyrics(x,W,H,v,t,anim);
 }
 function frame(){
-  if(AUD.file){if(UI.playing&&aud.currentTime>=AUD.re-.03){if(UI.tap.on)endTap(true);aud.currentTime=AUD.rs;}}   // loop sulla selezione
-  else if(UI.tap.on&&(performance.now()-UI.t0)/1000>=UI.range)endTap(true);
+  if(AUD.file&&UI.playing&&aud.currentTime>=AUD.re-.03)aud.currentTime=AUD.rs;   // loop sulla selezione
   const t=curT(),live=liveV();
   $('ph').style.left=(t/UI.range*100)+'%';
   $('tLbl').textContent=AUD.file?fmtS(aud.currentTime)+'/'+fmtS(AUD.dur):fmtS(t);
@@ -581,11 +581,8 @@ $('bpmBtn').onclick=()=>{$('bpmEdit').hidden=false;$('bpmIn').value=Math.round(A
 $('bpmIn').onkeydown=e=>{if(e.key==='Enter'){setBpm(+$('bpmIn').value);closeBpmEdit();}else if(e.key==='Escape')closeBpmEdit();};
 $('bpmIn').onblur=e=>{if(e.relatedTarget&&e.relatedTarget.closest('#bpmEdit'))return;setBpm(+$('bpmIn').value);closeBpmEdit();};
 document.querySelectorAll('[data-mul]').forEach(b=>b.onclick=()=>{const v=Math.round(AUD.beat.bpm*+b.dataset.mul);setBpm(v);$('bpmIn').value=Math.round(AUD.beat.bpm);$('bpmIn').focus();});
-function rangeChanged(){   // i tempi valgono per la parte selezionata: con la trascrizione si rifanno da soli, senza vanno rifatti
-  if(UI.tap.on)endTap(false);
-  if(AUD.words)lyricsAllVideos(true);
-  else if(UI.times||UI.sync){UI.times=null;UI.wts=null;UI.sync=null;syncUI('Hai cambiato la parte della canzone: rifai il sync');}
-  restart();
+function rangeChanged(){   // le righe hanno tempi della canzone intera: cambia solo quali si vedono
+  lyrUI();restart();
 }
 // AudioBuffer → file WAV (PCM 16 bit), per riprodurre la canzone con salti precisi al campione
 function wavBlob(buf){
@@ -609,7 +606,7 @@ $('audIn').onchange=async e=>{
   const ch=buf.getChannelData(0),n=150,blk=Math.max(1,Math.floor(ch.length/n)),pk=[];
   for(let i=0;i<n;i++){let m=0;for(let j=0;j<blk;j+=64){const v=Math.abs(ch[i*blk+j]||0);if(v>m)m=v;}pk.push(m);}
   const mx=Math.max(...pk)||1;AUD.peaks=pk.map(v=>v/mx);
-  measureLatency();$('wave').classList.add('has-audio');setRange(0,SEL_LEN);cutUI();UI.times=null;UI.wts=null;UI.sync=null;UI.off=0;syncUI();UI.playing=true;restart();
+  measureLatency();$('wave').classList.add('has-audio');setRange(0,SEL_LEN);cutUI();AUD.lines=[];resetHide();UI.off=0;lyrUI();UI.playing=true;restart();
   transcribe();
 };
 $('sel').addEventListener('pointerdown',e=>{   // trascina la selezione; dai cursori laterali la allarga/restringe (2–15 s)
@@ -644,32 +641,50 @@ $('lyrTog').onclick=()=>{
   lyricsUI();restart();
 };
 document.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{UI.show=b.dataset.show;showUI();});
-let editT=0;
-$('lyrTA').addEventListener('input',()=>{   // testo corretto dall'utente: con la trascrizione si rimette a tempo da solo
-  if(UI.tap.on)endTap(false);UI.auto=false;
-  if(AUD.words){clearTimeout(editT);editT=setTimeout(()=>{setLive(lyricsFor(liveV()));},250);}
-  else{UI.times=null;UI.wts=null;UI.sync=null;syncUI();}
-});
 
-// ─────────────────────────── sync automatico (Whisper) e manuale (SPAZIO) ───────────────────────────
-function syncUI(msg){
-  $('syncAuto').classList.toggle('active',UI.sync==='auto');$('syncMan').classList.toggle('active',UI.sync==='man');
-  const busy=AUD.trans==='busy'&&!UI.tap.on;
-  $('syncSt').innerHTML=msg?esc(msg):busy?esc(AUD.transMsg||'Trascrivo la canzone…')
-    :UI.sync==='auto'&&AUD.words&&!lines().length?'Nessuna voce nella parte selezionata'
-    :UI.sync==='auto'&&AUD.words&&UI.auto?'<span class="ok">●</span> Lyrics trascritti dalla canzone · correggi il testo se serve'
-    :UI.sync==='auto'&&AUD.words?'<span class="ok">●</span> Testo a tempo con la voce · <a href="#" id="reTrans">ripristina trascrizione</a>'
-    :UI.sync==='auto'?'<span class="ok">●</span> Parole a tempo con la voce'
-    :UI.sync==='man'?'<span class="ok">●</span> Sync manuale salvato · premi di nuovo per rifarlo':'Scegli come mettere a tempo le parole';
-  const re=$('reTrans');if(re)re.onclick=e=>{e.preventDefault();UI.auto=true;setLive(lyricsFor(liveV()));};
-  $('offRow').classList.toggle('on',!!UI.sync&&!msg);
+// ─────────────────────────── righe dei lyrics: modifica, divisione, rimozione ───────────────────────────
+const X_ICON='<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function resetHide(){UI.hide=[];VIDS.list.forEach(v=>v.hide=[]);}   // nuova canzone: righe nuove
+// stato + elenco delle righe della parte selezionata (focus: id della riga in cui mettere il cursore)
+function lyrUI(msg,focus){
+  const L=visibleLines({hide:UI.hide}),busy=AUD.trans==='busy';
+  $('syncSt').innerHTML=msg?msg:busy?esc(AUD.transMsg||'Trascrivo la canzone…')
+    :AUD.trans==='error'?'Trascrizione non riuscita: '+esc(AUD.transErr||'')+' · <a href="#" id="reTrans">riprova</a>'
+    :!AUD.file?'Carica la canzone: i lyrics vengono trascritti da soli'
+    :L.length?'<span class="ok">●</span> Lyrics trascritti dalla canzone · correggi le righe se serve':'';
+  const re=$('reTrans');if(re)re.onclick=e=>{e.preventDefault();transcribe();};
+  const box=$('lyrList'),top=box.scrollTop;
+  box.innerHTML=L.length?L.map(l=>`<div class="lyrRow" data-id="${l.id}"><input value="${esc(l.text)}" spellcheck="false"><button title="Togli la riga da questo video">${X_ICON}</button></div>`).join('')
+    :busy?'':`<div class="lyrEmpty">${AUD.file&&AUD.lines?'Nessun lyric in questa parte della canzone':'Nessun lyric'}</div>`;
+  box.scrollTop=top;
+  box.querySelectorAll('.lyrRow').forEach(r=>{
+    const id=+r.dataset.id,inp=r.querySelector('input');
+    inp.oninput=()=>{const l=AUD.lines.find(x=>x.id===id);if(l)l.text=inp.value;};   // vale per tutti i video
+    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();splitLyric(id,inp.selectionStart);}};
+    r.querySelector('button').onclick=()=>{UI.hide.push(id);lyrUI();};   // solo da questo video
+    if(id===focus){inp.focus();inp.setSelectionRange(0,0);inp.scrollIntoView({block:'nearest'});}
+  });
+  $('offRow').classList.toggle('on',!!AUD.file&&L.length>0);
   $('offV').textContent=(UI.off>=0?'+':'')+UI.off.toFixed(2)+'s';
 }
-document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{UI.off=Math.round((UI.off+parseFloat(b.dataset.off))*100)/100;syncUI();});
+// Invio: la riga si divide in due dove c'è il cursore (come splitLine in soundvertise-virality).
+// La seconda parte parte quando si canta la sua prima parola; senza tempi delle parole, in proporzione alla lunghezza del testo.
+function splitLyric(id,pos){
+  const k=AUD.lines.findIndex(l=>l.id===id);if(k<0)return;
+  const l=AUD.lines[k],before=l.text.slice(0,pos).trim(),after=l.text.slice(pos).trim();
+  if(!before||!after)return;
+  const cnt=t=>t.split(/\s+/).length,first=cnt(before),known=!!l.words&&l.words.length===first+cnt(after);
+  let at=known?l.words[first]:l.start+(l.end-l.start)*before.length/(before.length+after.length);
+  at=Math.round(Math.min(Math.max(at,l.start+.1),Math.max(l.start+.1,l.end-.1))*100)/100;
+  const one=lineOf(l.start,at,before,known&&l.words.slice(0,first)),two=lineOf(at,l.end,after,known&&l.words.slice(first));
+  AUD.lines.splice(k,1,one,two);
+  for(const H of[UI.hide,...VIDS.list.map(v=>v.hide)]){const j=H.indexOf(id);if(j>=0)H.splice(j,1,one.id,two.id);}   // chi l'aveva tolta, toglie tutte e due
+  lyrUI(null,two.id);
+}
+document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{UI.off=Math.round((UI.off+parseFloat(b.dataset.off))*100)/100;lyrUI();});
 // Trascrizione automatica: al caricamento della canzone Whisper trascrive TUTTA la canzone una volta sola (AUD.words).
-// Da lì i lyrics di ogni video si ricavano all'istante per la parte selezionata:
-//  - testo automatico (auto): le parole trascritte, divise in caption brevi sulle pause della voce;
-//  - testo scritto/corretto dall'utente: le sue righe messe a tempo sulle parole trascritte.
+// Le parole diventano righe brevi (divise sulle pause della voce) di tutta la canzone, in comune tra i video (AUD.lines):
+// ogni video mostra quelle della parte selezionata; le correzioni restano anche spostando la selezione.
 // Prima prova TRANSCRIBE_API: in locale è tools/transcribe_server.py (whisper-large-v3-turbo sul Mac), nel sito l'endpoint del backend.
 // Se non risponde, usa Whisper small nel browser (lyrics-sync.js), più lento e meno preciso.
 const TRANSCRIBE_API='http://127.0.0.1:8766/transcribe';   // PROTOTIPO: nel sito es. '/api/lyrics/transcribe' — POST multipart (campo "audio") → {language, words:[{w,start,end}]}
@@ -680,11 +695,12 @@ async function transcribeOnServer(f){
   const j=await r.json();
   // stessa pulizia delle parole del browser: toglie punteggiatura e [Music], tiene le fini di frase per dividere le caption
   // ws/we (se ci sono): tempi originali di Whisper, usati per dividere le righe; start/end: allineati sulla voce
-  return{language:j.language,words:lsWords((j.words||[]).map(x=>({text:String(x.w??x.word??''),timestamp:[+x.start,+x.end],group:x.ws!=null?[+x.ws,+x.we]:null})),0)};
+  // (con l'allineamento ogni parola compare 0,15 s prima, come in soundvertise-virality: si legge mentre inizia a cantarla)
+  return{language:j.language,words:lsWords((j.words||[]).map(x=>({text:String(x.w??x.word??''),timestamp:[x.ws!=null?Math.max(0,+x.start-.15):+x.start,+x.end],group:x.ws!=null?[+x.ws,+x.we]:null})),0)};
 }
 async function transcribe(){
-  const f=AUD.file;AUD.words=null;AUD.trans='busy';AUD.transMsg='Trascrivo la canzone…';syncUI();
-  const st=m=>{if(AUD.file!==f)return;AUD.transMsg=m;syncUI();};
+  const f=AUD.file;AUD.words=null;AUD.lines=null;AUD.trans='busy';AUD.transMsg='Trascrivo la canzone…';lyrUI();
+  const st=m=>{if(AUD.file!==f)return;AUD.transMsg=m;lyrUI();};
   try{
     let r=null;
     if(TRANSCRIBE_API){
@@ -694,58 +710,11 @@ async function transcribe(){
     }
     if(!r)r=await whisperTranscribe(f,{onStatus:st,onProgress:p=>st('Trascrivo la canzone… '+p+'%')});
     if(AUD.file!==f)return;   // nel frattempo è stata caricata un'altra canzone
-    AUD.words=r.words;AUD.lang=r.language;AUD.trans='done';lyricsAllVideos();
-  }catch(err){console.error(err);if(AUD.file!==f)return;AUD.trans='error';syncUI('Trascrizione non riuscita: '+err.message);}
+    AUD.words=r.words;AUD.lang=r.language;AUD.trans='done';
+    AUD.lines=groupWords(r.words).map(g=>lineOf(g[0].start,g[g.length-1].end,g.map(w=>w.w).join(' '),g.map(w=>w.start)));
+    resetHide();lyrUI();
+  }catch(err){console.error(err);if(AUD.file!==f)return;AUD.trans='error';AUD.transErr=err.message;lyrUI();}
 }
-// lyrics di un video per la parte selezionata, dalla trascrizione → {text,times,wts,sync}
-function lyricsFor(v,newRange){   // newRange: la parte selezionata è cambiata
-  const rs=AUD.rs,W=AUD.words.filter(w=>w.start>=rs-.05&&w.start<AUD.re-.1);
-  if(v.auto){
-    const G=groupWords(W);
-    return{text:G.map(g=>g.map(w=>w.w).join(' ')).join('\n'),times:G.map(g=>g[0].start-rs),wts:G.map(g=>g.map(w=>w.start-rs)),sync:'auto'};
-  }
-  const L=linesOf(v);if(!L.length)return{text:v.text,times:null,wts:null,sync:null};
-  const r=alignLines(L,W,rs,AUD.re);
-  if(newRange&&W.length&&r.matched<.4)return{...lyricsFor({...v,auto:true}),auto:true};   // testo di un'altra parte della canzone
-  return{text:v.text,times:r.lineTimes.map(x=>x-rs),wts:r.wordTimes.map(a=>a.map(x=>x-rs)),sync:'auto'};
-}
-function setLive(r){
-  if($('lyrTA').value!==r.text)$('lyrTA').value=r.text;
-  if(r.auto)UI.auto=true;
-  UI.times=r.times;UI.wts=r.wts;UI.sync=r.sync;syncUI();
-}
-function lyricsAllVideos(newRange){   // tutte le varianti condividono canzone e parte selezionata
-  VIDS.list.forEach((v,i)=>{if(i!==VIDS.cur)Object.assign(v,lyricsFor(v,newRange));});
-  setLive(lyricsFor(liveV(),newRange));
-}
-$('syncAuto').onclick=()=>{
-  if(UI.tap.on)endTap(false);
-  if(!AUD.file){$('syncSt').innerHTML='Carica prima la canzone con <b style="color:#fff">↑</b> nell\'editor audio';return;}
-  if(AUD.trans==='busy')return syncUI();
-  if(!AUD.words)return transcribe();   // trascrizione non riuscita prima: riprova
-  if(!lines().length)UI.auto=true;
-  setLive(lyricsFor(liveV()));
-};
-// sync manuale: la selezione riparte e l'utente batte SPAZIO (o tocca il video) all'inizio di ogni frase
-function tapMsg(){const L=lines(),i=UI.tap.i;$('syncSt').innerHTML=`<kbd>SPAZIO</kbd> o tocca il video all'inizio di ogni frase · ${i+1}/${L.length} <q>${esc(L[i]||'')}</q> · <kbd>ESC</kbd> annulla`;}
-function startTap(){
-  const L=lines();if(!L.length)return syncUI('Scrivi prima le lyrics');
-  UI.tap={on:true,i:0};UI.times=L.map(()=>null);UI.wts=null;UI.off=0;UI.playing=true;restart();
-  $('syncMan').classList.add('active');$('syncAuto').classList.remove('active');$('videoCon').classList.add('tapping');tapMsg();
-}
-function endTap(ok){
-  UI.tap.on=false;$('videoCon').classList.remove('tapping');
-  if(ok)UI.sync='man';else{UI.times=null;UI.wts=null;UI.sync=null;}
-  syncUI();restart();
-}
-function tap(){if(!UI.tap.on)return;UI.times[UI.tap.i++]=curT();if(UI.tap.i>=lines().length)endTap(true);else tapMsg();}
-$('syncMan').onclick=()=>UI.tap.on?endTap(false):startTap();
-addEventListener('keydown',e=>{
-  if(!UI.tap.on)return;
-  if(e.target.tagName==='TEXTAREA'||e.target.isContentEditable)return;
-  if(e.code==='Space'){e.preventDefault();tap();}else if(e.code==='Escape')endTap(false);
-});
-$('videoCon').addEventListener('pointerdown',e=>{if(UI.tap.on&&!e.target.closest('button')){e.preventDefault();tap();}});
 
 // ─────────────────────────── stili (griglia) + Mix ───────────────────────────
 function buildStyles(){
@@ -767,30 +736,26 @@ function buildStyles(){
   });
 }
 
-// ─────────────────────────── caption: dimensione, posizione, testi preimpostati ───────────────────────────
-function setCapSize(s){UI.capSize=s;$('cap').style.fontSize=CAP_PX[s]+'px';document.querySelectorAll('[data-size]').forEach(b=>b.classList.toggle('on',b.dataset.size===s));requestAnimationFrame(placeCapBtn);}
-function setCapPos(p){$('cap').dataset.pos=p;document.querySelectorAll('[data-pos]').forEach(b=>b.classList.toggle('on',b.dataset.pos===p));requestAnimationFrame(placeCapBtn);}
-function updateCapVis(){$('cap').classList.toggle('hide',UI.on&&UI.show==='lyrics');placeCapBtn();}
-// il pulsante "cambia caption" resta attaccato al box: sotto, oppure sopra se la caption è in basso (lì ci sono i testi del social)
-function placeCapBtn(){
-  const cap=$('cap'),btn=$('capBtn');
-  btn.classList.toggle('hide',cap.classList.contains('hide'));
-  btn.style.left=($('videoCon').clientWidth/2)+'px';
-  btn.style.top=(cap.dataset.pos!=='bottom'?cap.offsetTop+cap.offsetHeight+8:cap.offsetTop-40)+'px';
-  const clr=$('capClr');   // cancella caption: piccolo, a destra del pulsante blu
-  clr.classList.toggle('hide',cap.classList.contains('hide'));
-  clr.style.left=($('videoCon').clientWidth/2+22)+'px';clr.style.top=(parseFloat(btn.style.top)+5)+'px';
-  clr.disabled=!cap.textContent.trim();
+// ─────────────────────────── caption: dimensione, posizione, testo scritto dall'utente ───────────────────────────
+function setCapSize(s){UI.capSize=s;$('cap').style.fontSize=CAP_PX[s]+'px';document.querySelectorAll('[data-size]').forEach(b=>b.classList.toggle('on',b.dataset.size===s));requestAnimationFrame(placeCapClr);}
+function setCapPos(p){$('cap').dataset.pos=p;document.querySelectorAll('[data-pos]').forEach(b=>b.classList.toggle('on',b.dataset.pos===p));requestAnimationFrame(placeCapClr);}
+function updateCapVis(){$('cap').classList.toggle('hide',UI.on&&UI.show==='lyrics');placeCapClr();}
+// cancella caption: piccolo, centrato sotto il testo (sopra se la caption è in basso: lì ci sono i testi del social)
+function placeCapClr(){
+  const cap=$('cap'),clr=$('capClr'),off=cap.classList.contains('hide')||!cap.textContent.trim();
+  clr.classList.toggle('hide',off);if(off)return;
+  const top=cap.offsetTop-(cap.dataset.pos==='center'?cap.offsetHeight/2:0);   // al centro la caption è spostata su di metà altezza
+  clr.style.left=($('videoCon').clientWidth/2-11)+'px';
+  clr.style.top=(cap.dataset.pos==='bottom'?top-30:top+cap.offsetHeight+8)+'px';
 }
 document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>setCapSize(b.dataset.size));
 document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>setCapPos(b.dataset.pos));
-$('capBtn').onclick=()=>{UI.capI=(UI.capI+1)%CAPTIONS.length;$('cap').textContent=CAPTIONS[UI.capI];$('capBtn').title='Cambia caption ('+(UI.capI+1)+'/'+CAPTIONS.length+')';placeCapBtn();};
-$('capClr').onclick=()=>{UI.capI=-1;$('cap').textContent='';$('capBtn').title='Cambia caption';placeCapBtn();$('cap').focus();};
-new ResizeObserver(placeCapBtn).observe($('cap'));
-$('cap').addEventListener('input',placeCapBtn);
+$('capClr').onclick=()=>{$('cap').textContent='';placeCapClr();$('cap').focus();};
+new ResizeObserver(placeCapClr).observe($('cap'));
+$('cap').addEventListener('input',placeCapClr);
 
 // ─────────────────────────── video: barre cinematic, cambio video, clip, shuffle ───────────────────────────
-function setBars(on){UI.bars=on;$('videoCon').classList.toggle('bars',on);$('barsBtn').classList.toggle('on',on);}
+function setBars(on){UI.bars=on;$('videoCon').classList.toggle('bars',on);$('barsBtn').classList.toggle('on',on);requestAnimationFrame(placeCapClr);}
 $('barsBtn').onclick=()=>setBars(!UI.bars);
 const SCISSORS='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg>';
 function cutUI(){   // i due cambi video si escludono; quello sui lyrics è attivo solo con le lyrics
@@ -944,7 +909,7 @@ function renderThumbs(){
   $('dlBtn').textContent=VIDS.list.length>1?'DOWNLOAD '+VIDS.list.length+' VIDEO':'DOWNLOAD';
 }
 function freeClip(){const used=VIDS.list.map(v=>v.clips[0]),P=UI.clips,f=P.find(i=>!used.includes(i));return f!=null?f:P[Math.floor(Math.random()*P.length)];}   // tra le clip del video aperto; undefined se non ce ne sono
-function openVideo(i){if(i===VIDS.cur)return;if(UI.tap.on)endTap(false);VIDS.list[VIDS.cur]=liveV();VIDS.cur=i;applyV(VIDS.list[i]);renderThumbs();}
+function openVideo(i){if(i===VIDS.cur)return;VIDS.list[VIDS.cur]=liveV();VIDS.cur=i;applyV(VIDS.list[i]);renderThumbs();}
 function addVideo(){if(VIDS.list.length>=MAX_VIDEOS)return;VIDS.list[VIDS.cur]=liveV();VIDS.list.push(cloneV(VIDS.list[VIDS.cur],freeClip()));renderThumbs();}
 function removeVideo(i){
   if(VIDS.list.length<=1)return;
@@ -974,7 +939,8 @@ function applyTemplate(i,list){
   const vids=T.videos.map((s,k)=>{const f=list[k%list.length];return{...JSON.parse(JSON.stringify(s)),clips:[f,...shuffle(list.filter(x=>x!==f))]};});
   VIDS.list=vids.length>1?vids:[];VIDS.cur=0;
   $('multi').classList.toggle('open',vids.length>1);$('multiBtn').style.display=vids.length>1?'none':'';
-  renderThumbs();applyV(vids[0]);if(AUD.words)lyricsAllVideos();closeClips();
+  vids.forEach(v=>v.hide=[]);   // righe tolte: valgono solo per la canzone con cui erano state tolte
+  renderThumbs();applyV(vids[0]);closeClips();
 }
 function renderTplPick(){
   const box=$('tplPick'),arrow='<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
@@ -1002,7 +968,6 @@ function renderSaveTpl(mode){
 function openSubmit(){
   if(EXP.busy)return;
   renderSaveTpl();
-  if(UI.tap.on)endTap(false);
   const L=allVideos();SUB.open=true;
   $('mSub').textContent=(L.length===1?'1 video':L.length+' video')+' · '+EXP.W+'×'+EXP.H+' · '+fmtLen(AUD.file?AUD.re-AUD.rs:UI.range)+' · '+expExt().toUpperCase();
   $('rcp').innerHTML=L.map((v,i)=>{const st=v.on?v.set.map(k=>STYLES[k].label).join(' + '):'senza lyrics';
@@ -1096,7 +1061,7 @@ $('subModal').addEventListener('pointerdown',e=>{if(e.target===$('subModal'))clo
 addEventListener('keydown',e=>{if(SUB.open&&e.code==='Escape')closeSubmit();});
 
 // ─────────────────────────── avvio ───────────────────────────
-sizeCanvas();drawWave();setCapSize('l');buildStyles();syncUI();cutUI();renderClipPop();placeCapBtn();
+sizeCanvas();drawWave();setCapSize('l');buildStyles();lyrUI();cutUI();renderClipPop();placeCapClr();
 addEventListener('resize',()=>{sizeCanvas();drawWave();});
 LyricsEngine.loadFonts().then(buildStyles);
 requestAnimationFrame(frame);
