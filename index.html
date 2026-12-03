@@ -104,16 +104,17 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
 .wave:not(.has-audio) .up:hover{border-color:var(--p2);color:#fff;}
 .wave:not(.has-audio) .up .upTxt{display:block;}
 .wrow{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:12px;color:#ddd;}
+.wrow>span{flex:1;}.wrow>span:last-child{text-align:right;}
+/* freccette di precisione: spostano tutta la selezione di 0,1 s (come in soundvertise-virality) */
+.rng{display:flex;flex-direction:column;align-items:center;flex:none!important;}
+.rng .row{display:flex;align-items:center;gap:2px;}
+.rng small{font-size:10px;line-height:1;opacity:.6;margin-top:1px;}
+.nudge{width:22px;height:22px;border-radius:50%;border:none;background:transparent;color:#ddd;display:grid;place-items:center;padding:0;opacity:.7;cursor:pointer;}
+.nudge svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+.nudge:hover{opacity:1;background:rgba(255,255,255,.1);}.nudge:active{background:rgba(255,255,255,.2);}
+.rng.off{visibility:hidden;}
 .circ{width:20px;height:20px;border-radius:50%;background:var(--p);border:none;display:inline-flex;align-items:center;justify-content:center;margin-right:8px;}
 .circ svg{width:8px;height:8px;fill:#fff;}
-.bpmBtn{background:none;border:none;color:#ddd;font:inherit;padding:0 2px;border-bottom:1px dotted #777;margin-left:6px;}
-.bpmBtn:hover{color:#fff;border-bottom-color:#fff;}
-.bpmBtn b{color:var(--amber,#fbbf24);margin-left:3px;}
-.bpmEdit{display:inline-flex;align-items:center;gap:4px;margin-left:6px;}
-.bpmEdit[hidden],.bpmBtn[hidden]{display:none;}
-.bpmEdit input{width:52px;background:#141414;border:1px solid var(--p);border-radius:6px;color:#fff;font:600 12px Montserrat;padding:2px 6px;outline:none;text-align:center;}
-.bpmEdit button{background:#141414;border:1px solid #444;border-radius:6px;color:#ddd;font:700 11px Montserrat;padding:2px 7px;}
-.bpmEdit button:hover{border-color:#fff;color:#fff;}
 
 /* ── blocco lyrics ── */
 #lyrCard{display:none;}#lyrCard.open{display:block;}
@@ -318,7 +319,7 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
         </div>
         <div class="wrow">
           <span><button class="circ" id="wPlay"><svg viewBox="0 0 10 12"><path d="M0 0L10 6 0 12z"/></svg></button><button class="circ" id="wStop"><svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z"/></svg></button></span>
-          <span><span id="rngLbl"></span><button class="bpmBtn" id="bpmBtn" title="BPM rilevato · clicca per correggerlo" hidden></button><span class="bpmEdit" id="bpmEdit" hidden><input id="bpmIn" type="number" min="40" max="220" step="1"><button data-mul=".5" title="Metà">½</button><button data-mul="2" title="Doppio">×2</button> BPM</span></span><span id="tLbl">0:00</span>
+          <span class="rng off" id="rng"><span class="row"><button class="nudge" id="nudgeL" title="Sposta la selezione indietro di 0,1 s"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><span id="rngLbl"></span><button class="nudge" id="nudgeR" title="Sposta la selezione avanti di 0,1 s"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></span><small id="rngLen"></small></span><span><span id="tLbl">0:00</span></span>
         </div>
       </div>
 
@@ -408,6 +409,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 const fmtS=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const fmtP=s=>{const d=Math.round(s*10);return Math.floor(d/600)+':'+((d%600)/10).toFixed(1).padStart(4,'0');};   // con i decimi, es. 0:24.3
 
 // ─────────────────────────── costanti ───────────────────────────
 const STYLES=LyricsEngine.STYLES;
@@ -431,7 +433,7 @@ function drawClip(x,i,W,H){
 const UI={
   on:false,show:'both',mix:false,set:['brat'],      // lyrics: attive, solo lyrics / + caption, Mix, stili scelti
   hide:[],off:0,                                      // righe dei lyrics tolte da questo video (id), correzione anticipo/ritardo (s)
-  capSize:'l',capFg:'#ffffff',capSt:'#000000',bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
+  caption:'',capSize:'l',capFg:'#ffffff',capSt:'#000000',bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
   playing:true,t0:performance.now(),range:SEL_LEN,
 };
 const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:null,lines:null,trans:null,transPct:0},aud=$('aud');   // canzone caricata e parte selezionata
@@ -440,7 +442,7 @@ const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:nu
 // Ogni video (anche le varianti) è un oggetto con queste impostazioni; l'editor lavora sempre su quello aperto.
 function liveV(){
   return{clips:[...UI.clips],capSize:UI.capSize,capFg:UI.capFg,capSt:UI.capSt,bars:UI.bars,cutBeats:UI.cutBeats,cutLyrics:UI.cutLyrics,
-    caption:capText(),capPos:$('cap').dataset.pos,
+    caption:UI.caption,capPos:$('cap').dataset.pos,
     on:UI.on,show:UI.show,mix:UI.mix,set:[...UI.set],hide:[...UI.hide],off:UI.off};
 }
 function cloneV(v,firstClip){   // stesse impostazioni e stesse clip, ma con una prima clip diversa
@@ -450,7 +452,7 @@ function cloneV(v,firstClip){   // stesse impostazioni e stesse clip, ma con una
 function applyV(v){
   UI.clips=[...v.clips];UI.shownClip=null;UI.cutBeats=v.cutBeats;UI.cutLyrics=v.cutLyrics;
   setCapSize(v.capSize);setCapColors(v.capFg||'#ffffff',v.capSt||'#000000');setBars(v.bars);
-  $('cap').textContent=v.caption;setCapPos(v.capPos);
+  $('cap').textContent=UI.caption=v.caption;setCapPos(v.capPos);
   UI.on=v.on;UI.show=v.show;UI.mix=v.mix;UI.set=[...v.set];
   UI.hide=[...(v.hide||[])];UI.off=v.off||0;
   lyricsUI();showUI();buildStyles();lyrUI();cutUI();renderClipPop();restart();
@@ -526,19 +528,31 @@ function drawThumb(c,v,t,anim){
   }
   drawLyrics(x,W,H,v,t,anim);
 }
+// Si decodificano solo le clip che servono: quella visibile, la prossima (pronta prima del cambio) e la prima del loop.
+// Prima giravano tutte insieme: con molte clip il browser decodificava 10+ video in parallelo → lag e blocchi nell'export.
+function clipsNeeded(v,t){const s=new Set([clipAt(v,t),clipAt(v,Math.min(UI.range-.01,t+1)),clipAt(v,0)]);s.delete(-1);s.delete(undefined);return s;}
+function runClips(need){
+  CLIPS.forEach((c,i)=>{const e=c.el;if(!e)return;
+    if(need.has(i)){if(e.paused)e.play().catch(()=>{});}else if(!e.paused)e.pause();});
+}
+let thumbT=0;
 function frame(){
+  if(EXP.busy){requestAnimationFrame(frame);return;}   // durante l'export lavora solo l'export
+
   if(AUD.file&&UI.playing&&aud.currentTime>=AUD.re-.03)aud.currentTime=AUD.rs;   // loop sulla selezione
   const t=curT(),live=liveV();
+  runClips(UI.playing?clipsNeeded(live,t):new Set());   // in pausa: clip ferme
   $('ph').style.left=(t/UI.range*100)+'%';
   $('tLbl').textContent=AUD.file?fmtS(aud.currentTime)+'/'+fmtS(AUD.dur):fmtS(t);
   const ci=clipAt(live,t);
   drawClip(bctx,ci,bg.width,bg.height);
   if(ci!==UI.shownClip){UI.shownClip=ci;$('noClip').style.display=ci<0?'':'none';}
   ctx.clearRect(0,0,cv.width,cv.height);drawLyrics(ctx,cv.width,cv.height,live,t);
-  if(VIDS.list.length){   // salvataggio automatico: la miniatura del video aperto è sempre aggiornata
-    VIDS.list[VIDS.cur]=live;
-    document.querySelectorAll('#thumbs canvas').forEach((c,i)=>{if(VIDS.list[i])drawThumb(c,VIDS.list[i],t);});
-  }
+  if(VIDS.list.length)VIDS.list[VIDS.cur]=live;   // salvataggio automatico
+  const now=performance.now();
+  if(now-thumbT<100){requestAnimationFrame(frame);return;}   // miniature: 10 fotogrammi al secondo bastano
+  thumbT=now;
+  if(VIDS.list.length)document.querySelectorAll('#thumbs canvas').forEach((c,i)=>{if(VIDS.list[i])drawThumb(c,VIDS.list[i],t);});
   if(SUB.open){const L=allVideos();document.querySelectorAll('#rcp canvas').forEach((c,i)=>{if(L[i])drawThumb(c,L[i],t);});}
   requestAnimationFrame(frame);
 }
@@ -570,24 +584,12 @@ function setRange(rs,len=AUD.re-AUD.rs){
   len=clamp(len,Math.min(SEL_MIN,AUD.dur),Math.min(SEL_MAX,AUD.dur));
   AUD.rs=clamp(rs,0,Math.max(0,AUD.dur-len));AUD.re=AUD.rs+len;UI.range=len;
   $('sel').style.left=(AUD.rs/AUD.dur*100)+'%';$('sel').style.width=(len/AUD.dur*100)+'%';
-  $('rngLbl').textContent='['+fmtS(AUD.rs)+'-'+fmtS(AUD.re)+'] · '+len.toFixed(1)+'s ·';bpmUI();drawWave();
+  $('rngLbl').textContent='['+fmtP(AUD.rs)+' - '+fmtP(AUD.re)+']';$('rngLen').textContent=len.toFixed(1)+'s';$('rng').classList.remove('off');drawWave();
   AUD.grid=AUD.beat?BeatDetect.grid(AUD.beat,AUD.rs,AUD.re):[];
 }
-// BPM accanto alla selezione: "?" se il rilevamento è incerto; clic = correzione manuale (numero, ½, ×2)
-function bpmUI(){
-  const b=AUD.beat,btn=$('bpmBtn');btn.hidden=!b||!$('bpmEdit').hidden;
-  if(b)btn.innerHTML=Math.round(b.bpm)+' BPM'+(b.confident?'':'<b>?</b>');
-}
-function setBpm(v){
-  if(!AUD.beat||!(v>=40&&v<=220))return;
-  AUD.beat={...AUD.beat,bpm:v,period:AUD.beat.fps*60/v,confident:true,manual:true};
-  AUD.grid=BeatDetect.grid(AUD.beat,AUD.rs,AUD.re);bpmUI();cutUI();restart();
-}
-function closeBpmEdit(){$('bpmEdit').hidden=true;bpmUI();}
-$('bpmBtn').onclick=()=>{$('bpmEdit').hidden=false;$('bpmIn').value=Math.round(AUD.beat.bpm);bpmUI();$('bpmIn').focus();$('bpmIn').select();};
-$('bpmIn').onkeydown=e=>{if(e.key==='Enter'){setBpm(+$('bpmIn').value);closeBpmEdit();}else if(e.key==='Escape')closeBpmEdit();};
-$('bpmIn').onblur=e=>{if(e.relatedTarget&&e.relatedTarget.closest('#bpmEdit'))return;setBpm(+$('bpmIn').value);closeBpmEdit();};
-document.querySelectorAll('[data-mul]').forEach(b=>b.onclick=()=>{const v=Math.round(AUD.beat.bpm*+b.dataset.mul);setBpm(v);$('bpmIn').value=Math.round(AUD.beat.bpm);$('bpmIn').focus();});
+// freccette sotto la waveform: tutta la selezione si sposta di 0,1 s, stessa durata (precise anche sul telefono)
+function nudgeRange(d){if(!AUD.file)return;setRange(Math.round((AUD.rs+d)*10)/10);rangeChanged();}
+$('nudgeL').onclick=()=>nudgeRange(-.1);$('nudgeR').onclick=()=>nudgeRange(.1);
 function rangeChanged(){   // le righe hanno tempi della canzone intera: cambia solo quali si vedono
   lyrUI();restart();
 }
@@ -765,9 +767,9 @@ function placeCapClr(){
 }
 document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>setCapSize(b.dataset.size));
 document.querySelectorAll('[data-pos]').forEach(b=>b.onclick=()=>setCapPos(b.dataset.pos));
-$('capClr').onclick=()=>{$('cap').textContent='';placeCapClr();$('cap').focus();};
+$('capClr').onclick=()=>{$('cap').textContent=UI.caption='';placeCapClr();$('cap').focus();};
 new ResizeObserver(placeCapClr).observe($('cap'));
-$('cap').addEventListener('input',placeCapClr);
+$('cap').addEventListener('input',()=>{UI.caption=capText();placeCapClr();});
 
 // ─────────────────────────── video: barre cinematic, cambio video, clip, shuffle ───────────────────────────
 function setBars(on){UI.bars=on;$('videoCon').classList.toggle('bars',on);$('barsBtn').classList.toggle('on',on);requestAnimationFrame(placeCapClr);}
@@ -778,7 +780,7 @@ function cutUI(){   // i due cambi video si escludono; quello sui lyrics è atti
   const N=UI.cutBeats,b=AUD.beat,onBeat=b&&b.confident;
   c.classList.toggle('on',!!N);c.innerHTML=N?'×'+N:SCISSORS;
   c.dataset.tip=!N?'Cambio video a tempo: OFF · clicca per attivarlo'
-    :onBeat?Math.round(b.bpm)+' BPM · cambio video ogni '+N+(N>1?' battiti':' battito')
+    :onBeat?'Cambio video a tempo ogni '+N+(N>1?' battiti':' battito')
     :'Cambio video ogni '+(N*.5)+'s · '+(b?'ritmo non chiaro in questa canzone':'carica la canzone per andare a tempo');
   l.classList.toggle('dis',!UI.on);l.classList.toggle('on',UI.on&&UI.cutLyrics);
   l.dataset.tip=UI.on?'Cambio video a ogni riga dei lyrics: '+(UI.cutLyrics?'ON':'OFF'):'Attiva le lyrics per cambiare video a ogni riga';
@@ -798,7 +800,8 @@ const MV={view:'templates',coll:0,sel:null,tpl:null};   // vista, collezione ape
 function tplVideoError(i){   // id non esistente: prova un altro video a caso
   const s=TPL[i];if(++s.tries>6)return;s.url=sampleUrl();renderClipPop();
 }
-function closeClips(){$('tplModal').classList.remove('open');MV.sel=null;}
+const pauseModalVideos=()=>$('tplModal').querySelectorAll('video').forEach(v=>v.pause());   // chiusa: non decodifica nulla
+function closeClips(){$('tplModal').classList.remove('open');MV.sel=null;pauseModalVideos();}
 function renderPlanets(){
   if(MV.view==='templates'){
     $('planets').innerHTML=TPL.map((s,i)=>`<div class="planet${i?'':' on'}"><i><video src="${s.url}" muted autoplay loop playsinline onerror="tplVideoError(${i})"></video><b>${s.name}</b></i></div>`).join('');
@@ -824,7 +827,10 @@ function useClips(list){   // il video aperto usa solo queste clip; le altre var
   VIDS.list.forEach((v,k)=>{if(k!==VIDS.cur){const f=list[k%list.length];v.clips=[f,...shuffle(list.filter(x=>x!==f))];}});
   restart();closeClips();
 }
-function renderClipPop(){
+function renderClipPop(){   // finestra chiusa: i suoi video (autoplay) restano fermi
+  drawClipPop();if(!$('tplModal').classList.contains('open'))pauseModalVideos();
+}
+function drawClipPop(){
   renderPlanets();renderTplPick();
   const g=$('tplGrid'),mine=MV.view==='mine';g.innerHTML='';
   $('myvBtn').classList.toggle('active',mine);
@@ -874,14 +880,14 @@ $('selOk').onclick=()=>{
   if(MV.view!=='mine')list=list.map(i=>{const s=TPL[i],ci=CLIPS.findIndex(c=>c.url===s.url);return ci>=0?ci:registerClips([{name:s.name,url:s.url}])[0];});
   useClips(list);
 };
-$('clipBtn').onclick=()=>{renderClipPop();$('tplModal').classList.add('open');};
+$('clipBtn').onclick=()=>{$('tplModal').classList.add('open');renderClipPop();};
 $('tplClose').onclick=closeClips;
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!(e.target.isContentEditable))closeClips();});
 // registra clip ({name,url,mine}) in CLIPS (con il loro <video>) e restituisce gli indici
 function registerClips(list){
   return list.map(c=>{
     const el=document.createElement('video');
-    el.crossOrigin='anonymous';el.src=c.url;el.muted=true;el.loop=true;el.playsInline=true;el.preload='auto';el.play().catch(()=>{});
+    el.crossOrigin='anonymous';el.src=c.url;el.muted=true;el.loop=true;el.playsInline=true;el.preload='auto';   // parte solo quando serve (runClips)
     CLIPS.push({...c,el});return CLIPS.length-1;
   });
 }
@@ -1016,22 +1022,28 @@ function expAudio(){   // audio della canzone verso la registrazione (non verso 
   if(EXP.el.src!==aud.src)EXP.el.src=aud.src;
   return EXP.el;
 }
+// aspetta (al massimo 3 s) che le clip del video abbiano un fotogramma pronto, così l'export non parte nero
+function clipsReady(v){return Promise.race([new Promise(r=>setTimeout(r,3000)),Promise.all(v.clips.map(i=>CLIPS[i]&&CLIPS[i].el).filter(e=>e&&e.readyState<2)
+  .map(e=>new Promise(r=>e.addEventListener('loadeddata',r,{once:true}))))]);}
 async function exportOne(v,onPct){
   const c=document.createElement('canvas');c.width=EXP.W;c.height=EXP.H;
   const el=expAudio(),dur=el?AUD.re-AUD.rs:UI.range;
   const tracks=[...c.captureStream(EXP.FPS).getVideoTracks()];
-  if(el){await EXP.ac.resume();el.currentTime=AUD.rs;await new Promise(r=>el.addEventListener('seeked',r,{once:true}));tracks.push(...EXP.dest.stream.getAudioTracks());}
+  if(el){await EXP.ac.resume();
+    // salto all'inizio della selezione: se l'audio è già lì 'seeked' può non arrivare mai (export bloccato), quindi al massimo 2 s
+    if(Math.abs(el.currentTime-AUD.rs)>.001)await Promise.race([new Promise(r=>{el.addEventListener('seeked',r,{once:true});el.currentTime=AUD.rs;}),new Promise(r=>setTimeout(r,2000))]);
+    tracks.push(...EXP.dest.stream.getAudioTracks());}
   const mime=expMime(),chunks=[];
   const rec=new MediaRecorder(new MediaStream(tracks),{mimeType:mime,videoBitsPerSecond:12e6,audioBitsPerSecond:192e3});
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
   const done=new Promise(r=>rec.onstop=r);
-  drawThumb(c,v,0,true);
+  runClips(clipsNeeded(v,0));await clipsReady(v);drawThumb(c,v,0,true);
   rec.start(250);const t0=performance.now();if(el)await el.play();
   await new Promise(res=>{
     const step=()=>{
       const t=el?el.currentTime-AUD.rs:(performance.now()-t0)/1000;
       if(EXP.cancel||t>=dur){res();return;}
-      drawThumb(c,v,Math.max(0,t),true);onPct(t/dur);requestAnimationFrame(step);
+      runClips(clipsNeeded(v,Math.max(0,t)));drawThumb(c,v,Math.max(0,t),true);onPct(t/dur);requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   });

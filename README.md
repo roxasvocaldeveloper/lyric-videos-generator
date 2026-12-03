@@ -4,7 +4,7 @@ Prototipo funzionante dell'editor **"Submit to Virality"** di Soundvertise, con 
 
 - lyrics animati sul video (17 stili);
 - lyrics trascritti in automatico dalla canzone (whisper-large-v3-turbo in locale, o Whisper nel browser), correggibili riga per riga;
-- cambi video a tempo di musica (BPM);
+- cambi video a tempo di musica (battiti rilevati in automatico);
 - fino a 7 varianti dello stesso video;
 - template;
 - **Download** dei video creati come MP4 1080×1920, con audio, pronti per le ads.
@@ -157,12 +157,12 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
 ### Canzone e selezione
 - L'icona ↑ carica il file (qualsiasi formato decodificabile dal browser: mp3, wav, m4a…).
 - La selezione parte da 8 s (`SEL_LEN`). Si può trascinare, spostare cliccando sulla waveform e ridimensionare dai cursori laterali, da 2 a 15 s (`SEL_MIN`/`SEL_MAX`). L'anteprima va in loop sulla selezione.
+- **Freccette di precisione** sotto la waveform (come in soundvertise-virality): `‹ [0:24.3 - 0:32.3] ›` spostano tutta la selezione di 0,1 s, stessa durata (`nudgeRange()`); sotto c'è la durata. I tempi hanno i decimi (`fmtP`).
 - Cambiando la selezione si vedono le righe della nuova parte (`rangeChanged()` → `lyrUI()`): le righe hanno i tempi della canzone intera, quindi le correzioni restano.
 
-### BPM
-- Al caricamento `BeatDetect.analyze()` analizza la canzone intera (meno di 1 s per 3–4 minuti).
-- Accanto alla selezione compare per esempio "129 BPM", con un "?" se il ritmo è poco chiaro.
-- Cliccandolo si corregge a mano con un numero, ½ o ×2 (`setBpm()`). Dopo la correzione il valore è considerato affidabile.
+### Battiti
+- Al caricamento `BeatDetect.analyze()` analizza la canzone intera (meno di 1 s per 3–4 minuti). Serve solo al *cambio video a tempo*.
+- Il BPM non viene più mostrato né si corregge a mano (tolto su richiesta). Se il ritmo è poco chiaro si usa il passo fisso.
 
 ### Lyrics
 - *Add lyrics* (pulsante viola) apre il blocco.
@@ -384,7 +384,7 @@ Il metodo, senza librerie:
 3. Rifinisce il periodo al centesimo di frame su tutta la canzone.
 4. Sceglie la fase sulla parte selezionata e aggancia ogni battito all'attacco più vicino (±25 ms).
 
-Per cambiare il BPM a mano (come fa `setBpm()`):
+Per cambiare il BPM a mano (oggi non c'è nell'interfaccia):
 
 ```js
 a.bpm = v;
@@ -461,11 +461,10 @@ Cose da rispettare:
 ## 11. Limiti noti
 
 - **BPM**: l'analisi automatica può sbagliare di metà o doppio, oppure confondersi con ritmi ternari, swing o brani senza percussioni. Per questo:
-  - se il ritmo è poco chiaro viene mostrato "?" e si usa il passo fisso;
-  - l'utente può correggere a mano (numero, ½, ×2).
-- **Whisper sulla musica**: con voce molto effettata, rap veloce o strumenti forti alcune parole non vengono riconosciute. Le righe e le parole mancanti vengono interpolate, quindi possono avere un piccolo scarto, che l'utente corregge con −/+ (`off`) o con il sync manuale. Sul test con voce chiara la precisione è di circa ±30 ms.
+  - se il ritmo è poco chiaro si usa il passo fisso (N × 0,5 s).
+- **Whisper sulla musica**: con voce molto effettata, rap veloce o strumenti forti alcune parole non vengono riconosciute. Le righe e le parole mancanti vengono interpolate, quindi possono avere un piccolo scarto, che l'utente corregge con −/+ (`off`). Sul test con voce chiara la precisione è di circa ±30 ms.
 - **Trascrizione nel browser**: Whisper small perde le parti cantate molto piano o sussurrate (sulla canzone di prova, i primi 20 s) e trascrive meno parole di un modello grande. Va spostata sul server (§7.2).
-- **Selezione e testo corretto**: se l'utente corregge il testo e poi sposta la selezione su una parte molto diversa, le sue correzioni vengono sostituite dalla trascrizione della nuova parte.
+- **Prestazioni**: le clip sono `<video>` in loop decodificati dal browser. Per non rallentare, girano solo quelle che servono (`runClips()`/`clipsNeeded()`: la clip visibile, la prossima e la prima del loop), le altre restano in pausa; le miniature si ridisegnano 10 volte al secondo; durante l'export la preview si ferma; i video della finestra clip si fermano quando è chiusa. L'export registra in tempo reale: la scheda deve restare aperta e in primo piano.
 - **CORS e canvas "tainted"**: i video Mixkit non mandano `Access-Control-Allow-Origin`, quindi dopo averli disegnati il canvas non si può leggere (`toDataURL`, `getImageData`, `captureStream`). Per il prototipo non è un problema, ma lo diventa se si fa il render nel browser. **Le clip reali vanno servite con CORS e caricate con `crossOrigin='anonymous'`.**
 - **Video di esempio Mixkit**: sono scelti a caso a ogni apertura e possono non essere coerenti con il genere del pianeta. Vanno sostituiti (§8).
 - **Persistenza**: progetti, varianti, collezioni e clip caricate si perdono ricaricando la pagina. Solo i template sopravvivono, in `localStorage`.
