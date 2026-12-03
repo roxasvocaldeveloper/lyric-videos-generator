@@ -417,10 +417,19 @@ const CLIPS=[];   // clip usate: {name,url,el,mine} (el = <video> muto in loop; 
 // disegna la clip i in modalità "cover" (nero se non ci sono clip o non è ancora pronta)
 // Se la clip non ha ancora un fotogramma pronto (appena ripartita, o mentre torna all'inizio del suo loop)
 // resta la clip mostrata prima su questo canvas invece di un fotogramma nero.
+// Una clip appena fatta ripartire resta sul suo fotogramma fermo finché il decoder non riparte (qualche decimo):
+// al taglio, finché la nuova clip non scorre davvero, resta quella di prima (che scorre) invece di un fermo immagine.
 const clipReady=v=>v&&v.readyState>=2&&v.videoWidth&&!v.seeking;
+const clipMoving=c=>c&&clipReady(c.el)&&(c.el.paused||performance.now()-(c.mv||0)<250);   // in pausa: va bene il fotogramma fermo
+function trackClips(){   // segna quando ogni clip in riproduzione è andata avanti l'ultima volta
+  const now=performance.now();
+  for(const c of CLIPS){const e=c.el;if(!e||e.paused)continue;if(e.currentTime!==c.lt){c.lt=e.currentTime;c.mv=now;}}
+}
 function drawClip(x,i,W,H){
   let v=CLIPS[i]&&CLIPS[i].el;
-  if(clipReady(v))x.lastClip=i;else if(i>=0&&clipReady(CLIPS[x.lastClip]&&CLIPS[x.lastClip].el))v=CLIPS[x.lastClip].el;
+  if(clipMoving(CLIPS[i]))x.lastClip=i;
+  else if(i>=0&&x.lastClip!==i&&clipMoving(CLIPS[x.lastClip]))v=CLIPS[x.lastClip].el;
+  else if(!clipReady(v)&&i>=0&&clipReady(CLIPS[x.lastClip]&&CLIPS[x.lastClip].el))v=CLIPS[x.lastClip].el;
   if(clipReady(v)){const s=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*s,h=v.videoHeight*s;x.drawImage(v,(W-w)/2,(H-h)/2,w,h);}
   else{x.fillStyle='#000';x.fillRect(0,0,W,H);}
 }
@@ -526,14 +535,16 @@ function drawThumb(c,v,t,anim){
 }
 // Si decodificano solo le clip che servono: quella visibile, la prossima (pronta prima del cambio) e la prima del loop.
 // Prima giravano tutte insieme: con molte clip il browser decodificava 10+ video in parallelo → lag e blocchi nell'export.
-// clip dei prossimi 2 s (e dell'inizio del loop): partono prima del taglio, così al cambio stanno già scorrendo
+// clip dei prossimi 3 s (e dell'inizio del loop): partono prima del taglio, così al cambio stanno già scorrendo
 // (una clip appena fatta ripartire impiega qualche decimo a dare fotogrammi nuovi: da qui ritardi e pause ai tagli)
 function clipsNeeded(v,t){
   const s=new Set();
-  for(let d=0;d<=2;d+=.25){const x=t+d;s.add(clipAt(v,x<UI.range?x:x-UI.range));}
+  for(let d=0;d<=3;d+=.25){const x=t+d;s.add(clipAt(v,x<UI.range?x:x-UI.range));}
+  if(t>=.5)s.add(clipAt(v,t-.5));   // anche quella appena lasciata: resta a schermo finché la nuova non scorre
   s.delete(-1);s.delete(undefined);return s;
 }
 function runClips(need){
+  trackClips();
   CLIPS.forEach((c,i)=>{const e=c.el;if(!e)return;
     if(need.has(i)){if(e.paused)e.play().catch(()=>{});}else if(!e.paused)e.pause();});
 }
@@ -1031,9 +1042,14 @@ function expAudio(){   // audio della canzone verso la registrazione (non verso 
   if(EXP.el.src!==aud.src)EXP.el.src=aud.src;
   return EXP.el;
 }
-// aspetta (al massimo 3 s) che le clip del video abbiano un fotogramma pronto, così l'export non parte nero
-function clipsReady(v){return Promise.race([new Promise(r=>setTimeout(r,3000)),Promise.all(v.clips.map(i=>CLIPS[i]&&CLIPS[i].el).filter(e=>e&&e.readyState<2)
-  .map(e=>new Promise(r=>e.addEventListener('loadeddata',r,{once:true}))))]);}
+// aspetta (al massimo 3 s) che le clip del video abbiano un fotogramma pronto, così l'export non parte nero,
+// e che quelle dei primi secondi stiano già scorrendo (niente fermo immagine sul primo fotogramma)
+async function clipsReady(v){
+  const need=[...clipsNeeded(v,0)].map(i=>CLIPS[i]).filter(Boolean),end=performance.now()+3000;
+  while(performance.now()<end&&!need.every(c=>clipReady(c.el)&&performance.now()-(c.mv||0)<100)){
+    runClips(clipsNeeded(v,0));await new Promise(r=>setTimeout(r,50));
+  }
+}
 async function exportOne(v,onPct){
   const c=document.createElement('canvas');c.width=EXP.W;c.height=EXP.H;
   const el=expAudio(),dur=el?AUD.re-AUD.rs:UI.range;
