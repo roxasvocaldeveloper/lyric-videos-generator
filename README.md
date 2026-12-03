@@ -108,7 +108,7 @@ Tutto lo stato vive in pochi oggetti globali dentro lo script di `index.html`:
 
 | Oggetto | Contenuto |
 |---|---|
-| `UI` | Impostazioni del **video aperto** nell'editor: lyrics (stili, righe tolte, correzione `off`), caption, barre, cambi video, clip; inoltre lo stato di riproduzione. |
+| `UI` | Impostazioni del **video aperto** nell'editor: lyrics (stili, righe tolte), caption, barre, cambi video, clip; inoltre lo stato di riproduzione. |
 | `AUD` | Canzone: `file`, durata `dur`, selezione `rs`/`re` (secondi assoluti), `peaks` della waveform, analisi `beat` e `grid` dei battiti nella selezione, parole trascritte `words` e **righe dei lyrics di tutta la canzone `lines`** (§6.1), in comune tra tutti i video. |
 | `CLIPS` | Tutte le clip caricate: `{name, url, el, mine}`. `el` è un `<video>` muto in loop; i video fanno riferimento alle clip con il loro **indice** in questo array. |
 | `VIDS` | Le varianti: `{list:[video,…], cur}`. Vuoto finché non si preme *+ 6 video*. |
@@ -132,7 +132,7 @@ Le varianti si salvano in automatico: a ogni frame `VIDS.list[VIDS.cur] = liveV(
 
 | Funzione | Restituisce |
 |---|---|
-| `segmentsOf(v)` | Le righe con `{text, time, dur, wt, style}`: inizio della riga, durata, tempi di ogni parola e stile (con *Mix* gli stili si alternano per riga). Prende le righe di `AUD.lines` che si sentono nella selezione e che il video non ha tolto (`visibleLines(v)`); applica già la correzione `off`. Se il testo di una riga è stato cambiato e il numero di parole non torna, le parole vengono distribuite sulla riga. |
+| `segmentsOf(v)` | Le righe con `{text, time, dur, wt, style}`: inizio della riga, durata, tempi di ogni parola e stile (con *Mix* gli stili si alternano per riga). Prende le righe di `AUD.lines` che si sentono nella selezione e che il video non ha tolto (`visibleLines(v)`). Se il testo di una riga è stato cambiato e il numero di parole non torna, le parole vengono distribuite sulla riga. |
 | `lyricsY(v)` | Posizione verticale dei lyrics in %, scelta per non coprire la caption e per stare nella banda del video con le barre cinematic. |
 | `beatCuts(N)` | Istanti dei cambi video "ogni N battiti", in secondi dall'inizio della selezione. |
 | `clipAt(v, t)` | Indice della clip visibile al tempo `t`. |
@@ -157,6 +157,7 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
 ### Canzone e selezione
 - L'icona ↑ carica il file (qualsiasi formato decodificabile dal browser: mp3, wav, m4a…).
 - La selezione parte da 8 s (`SEL_LEN`). Si può trascinare, spostare cliccando sulla waveform e ridimensionare dai cursori laterali, da 2 a 15 s (`SEL_MIN`/`SEL_MAX`). L'anteprima va in loop sulla selezione.
+- **Play / pausa / stop** (come in soundvertise-virality, `setPlaying()`/`stopPlay()`): play riparte da dove era, pausa si ferma lì, stop torna all'inizio della selezione. Il pulsante play della canzone e quello sul video fanno la stessa cosa e mostrano play o pausa.
 - **Freccette di precisione** sotto la waveform (come in soundvertise-virality): `‹ [0:24.3 - 0:32.3] ›` spostano tutta la selezione di 0,1 s, stessa durata (`nudgeRange()`); sotto c'è la durata. I tempi hanno i decimi (`fmtP`).
 - Cambiando la selezione si vedono le righe della nuova parte (`rangeChanged()` → `lyrUI()`): le righe hanno i tempi della canzone intera, quindi le correzioni restano.
 
@@ -178,7 +179,6 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
   - Spostando la selezione le correzioni restano. Nessuna riga nella parte scelta → "Nessun lyric in questa parte della canzone".
   - Senza canzone ci sono 4 righe di esempio (`DEMO`).
   - Il sync manuale (SPAZIO) e i pulsanti *Sync automatico / manuale* sono stati tolti, come in soundvertise-virality.
-- **Lyrics in anticipo o in ritardo?** −/+ sposta tutto di 0,05 s alla volta. Il valore è salvato in `off`.
 - **Stili**: griglia con 17 stili. Con *Mix* se ne scelgono più di uno, alternati una riga per stile.
 - I lyrics restano dentro la zona sicura di TikTok (`SAFE` in `lyrics-engine.js`): non finiscono sotto le icone a destra né sotto la descrizione in basso.
 
@@ -235,8 +235,7 @@ La caption è un `contenteditable` HTML (`#cap`) sopra i canvas. Nelle miniature
   show: 'lyrics' | 'both',          // solo lyrics / lyrics + caption
   mix: false,                       // più stili alternati
   set: ['brat'],                    // stili scelti (chiavi di LyricsEngine.STYLES); riga i → set[i % set.length]
-  hide: [12, 13],                   // id delle righe di AUD.lines tolte da questo video (×)
-  off: 0                            // correzione utente in secondi (lyrics in anticipo/ritardo)
+  hide: [12, 13]                    // id delle righe di AUD.lines tolte da questo video (×)
 }
 ```
 
@@ -439,7 +438,7 @@ for (let f = 0; f < (end - start) * fps; f++) {
 Cose da rispettare:
 
 - **`refHeight`** è l'altezza alla quale corrispondono le dimensioni dei font. In anteprima è l'altezza della preview, ~502 px CSS, con il canvas a `502 × devicePixelRatio`. Nel render a 1920 px di altezza bisogna passare `refHeight: 1920`, così le proporzioni restano identiche. In generale va passata la stessa altezza del canvas su cui si disegna. Lo stesso vale per la caption: `CAP_PX × H / 502`.
-- **Tempi**: `AUD.lines` è in secondi assoluti; `segmentsOf()` restituisce secondi **dall'inizio della selezione**, con `off` già sommato da `segmentsOf()`. **Non** va applicata `OUT_LAT`: è una compensazione dei soli altoparlanti in anteprima.
+- **Tempi**: `AUD.lines` è in secondi assoluti; `segmentsOf()` restituisce secondi **dall'inizio della selezione**. **Non** va applicata `OUT_LAT`: è una compensazione dei soli altoparlanti in anteprima.
 - **Cambi video**: `clipAt()` usa `beatCuts()`, che legge `AUD.grid` e `AUD.beat`. Nel render bisogna usare la `beatGrid` del payload (stessa logica: `grid.filter((_, i) => i % N === 0).map(x => x - start)`) oppure il passo fisso N × 0,5 s se `beatsConfident` è false.
 - **Clip**: le clip vanno in loop. L'anteprima mostra ogni clip dal punto in cui si trova il suo `<video>` in loop; nel render conviene far ripartire ogni clip da 0 al suo cambio, o da un punto scelto.
 - **Dove renderizzare**:
@@ -462,9 +461,9 @@ Cose da rispettare:
 
 - **BPM**: l'analisi automatica può sbagliare di metà o doppio, oppure confondersi con ritmi ternari, swing o brani senza percussioni. Per questo:
   - se il ritmo è poco chiaro si usa il passo fisso (N × 0,5 s).
-- **Whisper sulla musica**: con voce molto effettata, rap veloce o strumenti forti alcune parole non vengono riconosciute. Le righe e le parole mancanti vengono interpolate, quindi possono avere un piccolo scarto, che l'utente corregge con −/+ (`off`). Sul test con voce chiara la precisione è di circa ±30 ms.
+- **Whisper sulla musica**: con voce molto effettata, rap veloce o strumenti forti alcune parole non vengono riconosciute. Le righe e le parole mancanti vengono interpolate, quindi possono avere un piccolo scarto. Sul test con voce chiara la precisione è di circa ±30 ms.
 - **Trascrizione nel browser**: Whisper small perde le parti cantate molto piano o sussurrate (sulla canzone di prova, i primi 20 s) e trascrive meno parole di un modello grande. Va spostata sul server (§7.2).
-- **Prestazioni**: le clip sono `<video>` in loop decodificati dal browser. Per non rallentare, girano solo quelle che servono (`runClips()`/`clipsNeeded()`: la clip visibile, la prossima e la prima del loop), le altre restano in pausa; le miniature si ridisegnano 10 volte al secondo; durante l'export la preview si ferma; i video della finestra clip si fermano quando è chiusa. L'export registra in tempo reale: la scheda deve restare aperta e in primo piano.
+- **Prestazioni**: le clip sono `<video>` in loop decodificati dal browser. Per non rallentare, girano solo quelle che servono (`runClips()`/`clipsNeeded()`: le clip dei prossimi 2 s, così ai tagli stanno già scorrendo), le altre restano in pausa; se una clip non ha ancora un fotogramma pronto resta quella di prima invece del nero (`drawClip`); le miniature si ridisegnano 10 volte al secondo; durante l'export la preview si ferma; i video della finestra clip si fermano quando è chiusa. L'export registra in tempo reale: la scheda deve restare aperta e in primo piano.
 - **CORS e canvas "tainted"**: i video Mixkit non mandano `Access-Control-Allow-Origin`, quindi dopo averli disegnati il canvas non si può leggere (`toDataURL`, `getImageData`, `captureStream`). Per il prototipo non è un problema, ma lo diventa se si fa il render nel browser. **Le clip reali vanno servite con CORS e caricate con `crossOrigin='anonymous'`.**
 - **Video di esempio Mixkit**: sono scelti a caso a ogni apertura e possono non essere coerenti con il genere del pianeta. Vanno sostituiti (§8).
 - **Persistenza**: progetti, varianti, collezioni e clip caricate si perdono ricaricando la pagina. Solo i template sopravvivono, in `localStorage`.

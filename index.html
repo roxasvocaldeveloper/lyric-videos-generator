@@ -128,16 +128,10 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
 .lyrRow button svg{width:10px;height:10px;fill:none;stroke:var(--tx3);stroke-width:2.6;stroke-linecap:round;}
 .lyrRow button:hover{border-color:#fff;}.lyrRow button:hover svg{stroke:#fff;}
 .lyrEmpty{text-align:center;font-size:12px;color:var(--tx3);padding:10px 0;}
-.lyrHint{font-size:11px;color:var(--tx3);text-align:center;margin-top:-6px;}
 .st-msg{text-align:center;font-size:12px;color:var(--tx3);margin-top:-4px;}
 .st-msg .ok{color:#4ade80;}
 .st-msg kbd{display:inline-block;background:#262626;border:1px solid #3a3a3a;border-radius:4px;padding:1px 6px;font:700 10px Montserrat;color:#fff;margin:0 2px;}
 .st-msg q{color:#fff;font-weight:600;quotes:'«' '»';}
-.offRow{display:none;align-items:center;justify-content:center;gap:8px;font-size:11px;color:var(--tx3);margin-top:-6px;}
-.offRow.on{display:flex;}
-.offRow button{width:24px;height:24px;border-radius:50%;border:1.5px solid rgba(255,255,255,.35);background:transparent;color:#fff;font:700 13px Montserrat;line-height:1;}
-.offRow button:hover{border-color:#fff;}
-.offRow b{color:#fff;font-weight:600;min-width:52px;text-align:center;}
 .styles{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;}
 .sty,.mix{min-width:0;height:42px;padding:0 3px;border-radius:8px;overflow:hidden;position:relative;line-height:1.05;overflow-wrap:anywhere;}
 .sty{border:1px solid var(--line);background:#141414;color:#e6e6ea;}
@@ -331,9 +325,7 @@ h1{font-family:'Schoolbell',cursive;font-weight:400;font-size:40px;}
             <button class="pill is-sel" data-show="both">Lyrics + caption</button>
           </div>
           <div class="lyrList" id="lyrList"></div>
-          <div class="lyrHint">Suggerimento: metti il cursore dove la riga deve andare a capo e premi Invio</div>
           <div class="st-msg" id="syncSt"></div>
-          <div class="offRow" id="offRow">Lyrics in anticipo o in ritardo?<button data-off="-0.05" title="Mostra i lyrics prima">−</button><b id="offV"></b><button data-off="0.05" title="Mostra i lyrics dopo">+</button></div>
           <div class="styles" id="styles"></div>
         </div>
       </div>
@@ -423,18 +415,22 @@ function capTop(pos,bars,h,H){return pos==='center'?CAP_Y.center*H-h/2:pos==='bo
 const CUTS=[0,1,2,4,8];                      // cambio video a tempo: OFF → ogni 1, 2, 4, 8 battiti
 const CLIPS=[];   // clip usate: {name,url,el,mine} (el = <video> muto in loop; mine = caricata dall'utente)
 // disegna la clip i in modalità "cover" (nero se non ci sono clip o non è ancora pronta)
+// Se la clip non ha ancora un fotogramma pronto (appena ripartita, o mentre torna all'inizio del suo loop)
+// resta la clip mostrata prima su questo canvas invece di un fotogramma nero.
+const clipReady=v=>v&&v.readyState>=2&&v.videoWidth&&!v.seeking;
 function drawClip(x,i,W,H){
-  const v=CLIPS[i]&&CLIPS[i].el;
-  if(v&&v.readyState>=2&&v.videoWidth){const s=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*s,h=v.videoHeight*s;x.drawImage(v,(W-w)/2,(H-h)/2,w,h);}
+  let v=CLIPS[i]&&CLIPS[i].el;
+  if(clipReady(v))x.lastClip=i;else if(i>=0&&clipReady(CLIPS[x.lastClip]&&CLIPS[x.lastClip].el))v=CLIPS[x.lastClip].el;
+  if(clipReady(v)){const s=Math.max(W/v.videoWidth,H/v.videoHeight),w=v.videoWidth*s,h=v.videoHeight*s;x.drawImage(v,(W-w)/2,(H-h)/2,w,h);}
   else{x.fillStyle='#000';x.fillRect(0,0,W,H);}
 }
 
 // ─────────────────────────── stato dell'editor (video aperto) ───────────────────────────
 const UI={
   on:false,show:'both',mix:false,set:['brat'],      // lyrics: attive, solo lyrics / + caption, Mix, stili scelti
-  hide:[],off:0,                                      // righe dei lyrics tolte da questo video (id), correzione anticipo/ritardo (s)
+  hide:[],                                            // righe dei lyrics tolte da questo video (id)
   caption:'',capSize:'l',capFg:'#ffffff',capSt:'#000000',bars:false,cutBeats:0,cutLyrics:false,clips:[],shownClip:null,
-  playing:true,t0:performance.now(),range:SEL_LEN,
+  playing:true,t0:performance.now(),pt:0,range:SEL_LEN,   // pt: punto in cui è in pausa (senza canzone)
 };
 const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:null,lines:null,trans:null,transPct:0},aud=$('aud');   // canzone caricata e parte selezionata
 
@@ -443,7 +439,7 @@ const AUD={file:null,dur:0,rs:0,re:SEL_LEN,peaks:null,beat:null,grid:[],words:nu
 function liveV(){
   return{clips:[...UI.clips],capSize:UI.capSize,capFg:UI.capFg,capSt:UI.capSt,bars:UI.bars,cutBeats:UI.cutBeats,cutLyrics:UI.cutLyrics,
     caption:UI.caption,capPos:$('cap').dataset.pos,
-    on:UI.on,show:UI.show,mix:UI.mix,set:[...UI.set],hide:[...UI.hide],off:UI.off};
+    on:UI.on,show:UI.show,mix:UI.mix,set:[...UI.set],hide:[...UI.hide]};
 }
 function cloneV(v,firstClip){   // stesse impostazioni e stesse clip, ma con una prima clip diversa
   const rest=v.clips.filter(x=>x!==firstClip);
@@ -454,7 +450,7 @@ function applyV(v){
   setCapSize(v.capSize);setCapColors(v.capFg||'#ffffff',v.capSt||'#000000');setBars(v.bars);
   $('cap').textContent=UI.caption=v.caption;setCapPos(v.capPos);
   UI.on=v.on;UI.show=v.show;UI.mix=v.mix;UI.set=[...v.set];
-  UI.hide=[...(v.hide||[])];UI.off=v.off||0;
+  UI.hide=[...(v.hide||[])];
   lyricsUI();showUI();buildStyles();lyrUI();cutUI();renderClipPop();restart();
 }
 // Lyrics come in soundvertise-virality: righe di TUTTA la canzone, con tempi assoluti (secondi dall'inizio del brano),
@@ -472,7 +468,7 @@ function visibleLines(v){
 }
 // righe con tempo di inizio, durata, tempi delle parole e stile (secondi dall'inizio della selezione)
 function segmentsOf(v){
-  const rs=selStart(),off=v.off||0,L=visibleLines(v);
+  const rs=selStart(),off=0,L=visibleLines(v);
   return L.map((l,k)=>{
     const t0=Math.max(0,l.start-rs)+off,nx=L[k+1]?Math.max(0,L[k+1].start-rs)+off:UI.range,d=Math.max(.3,nx-t0);
     const text=l.text.trim(),w=text.split(/\s+/),real=l.words&&l.words.length===w.length;   // testo cambiato: parole distribuite sulla riga
@@ -530,7 +526,13 @@ function drawThumb(c,v,t,anim){
 }
 // Si decodificano solo le clip che servono: quella visibile, la prossima (pronta prima del cambio) e la prima del loop.
 // Prima giravano tutte insieme: con molte clip il browser decodificava 10+ video in parallelo → lag e blocchi nell'export.
-function clipsNeeded(v,t){const s=new Set([clipAt(v,t),clipAt(v,Math.min(UI.range-.01,t+1)),clipAt(v,0)]);s.delete(-1);s.delete(undefined);return s;}
+// clip dei prossimi 2 s (e dell'inizio del loop): partono prima del taglio, così al cambio stanno già scorrendo
+// (una clip appena fatta ripartire impiega qualche decimo a dare fotogrammi nuovi: da qui ritardi e pause ai tagli)
+function clipsNeeded(v,t){
+  const s=new Set();
+  for(let d=0;d<=2;d+=.25){const x=t+d;s.add(clipAt(v,x<UI.range?x:x-UI.range));}
+  s.delete(-1);s.delete(undefined);return s;
+}
 function runClips(need){
   CLIPS.forEach((c,i)=>{const e=c.el;if(!e)return;
     if(need.has(i)){if(e.paused)e.play().catch(()=>{});}else if(!e.paused)e.pause();});
@@ -568,9 +570,20 @@ async function measureLatency(){
 }
 function curT(){
   if(AUD.file)return clamp(aud.currentTime-OUT_LAT-AUD.rs,0,UI.range);
-  return UI.playing?((performance.now()-UI.t0)/1000)%UI.range:0;
+  return UI.playing?((performance.now()-UI.t0)/1000)%UI.range:UI.pt;
 }
-function restart(){UI.t0=performance.now();if(AUD.file){aud.currentTime=AUD.rs;if(UI.playing)aud.play().catch(()=>{});else aud.pause();}}
+// Play / pausa / stop come in soundvertise-virality: play riparte da dove era, pausa si ferma lì, stop torna all'inizio della selezione.
+// Il pulsante play della canzone e quello sul video fanno la stessa cosa e mostrano play o pausa.
+const ICON_PLAY='<svg viewBox="0 0 10 12"><path d="M0 0L10 6 0 12z"/></svg>',ICON_PAUSE='<svg viewBox="0 0 10 12"><path d="M0 0h3.5v12H0zM6.5 0H10v12H6.5z"/></svg>';
+function playUI(){for(const id of['playB','wPlay']){const b=$(id);b.innerHTML=UI.playing?ICON_PAUSE:ICON_PLAY;b.title=UI.playing?'Pausa':'Play';}}
+function setPlaying(on){
+  if(on===UI.playing)return playUI();
+  if(on){UI.t0=performance.now()-UI.pt*1000;UI.playing=true;if(AUD.file)aud.play().catch(()=>{});}
+  else{UI.pt=curT();UI.playing=false;aud.pause();}
+  playUI();
+}
+function stopPlay(){setPlaying(false);UI.pt=0;if(AUD.file)aud.currentTime=AUD.rs;}
+function restart(){UI.pt=0;UI.t0=performance.now();if(AUD.file){aud.currentTime=AUD.rs;if(UI.playing)aud.play().catch(()=>{});else aud.pause();}}
 function drawWave(){
   const c=$('waveC'),r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;
   const x=c.getContext('2d'),W=c.width,H=c.height,n=150,s0=AUD.file?AUD.rs/AUD.dur:0,s1=AUD.file?AUD.re/AUD.dur:.07;
@@ -615,7 +628,7 @@ $('audIn').onchange=async e=>{
   const ch=buf.getChannelData(0),n=150,blk=Math.max(1,Math.floor(ch.length/n)),pk=[];
   for(let i=0;i<n;i++){let m=0;for(let j=0;j<blk;j+=64){const v=Math.abs(ch[i*blk+j]||0);if(v>m)m=v;}pk.push(m);}
   const mx=Math.max(...pk)||1;AUD.peaks=pk.map(v=>v/mx);
-  measureLatency();$('wave').classList.add('has-audio');setRange(0,SEL_LEN);cutUI();AUD.lines=[];resetHide();UI.off=0;lyrUI();UI.playing=true;restart();
+  measureLatency();$('wave').classList.add('has-audio');setRange(0,SEL_LEN);cutUI();AUD.lines=[];resetHide();lyrUI();setPlaying(true);restart();
   transcribe();
 };
 $('sel').addEventListener('pointerdown',e=>{   // trascina la selezione; dai cursori laterali la allarga/restringe (2–15 s)
@@ -634,9 +647,8 @@ $('wave').addEventListener('pointerdown',e=>{   // clic sulla waveform: sposta l
   if(!AUD.file||e.target.closest('#sel')||e.target.closest('.up'))return;
   const r=$('wave').getBoundingClientRect();setRange((e.clientX-r.left)/r.width*AUD.dur-UI.range/2);rangeChanged();
 });
-$('playB').onclick=()=>{UI.playing=!UI.playing;if(AUD.file){if(UI.playing)aud.play().catch(()=>{});else aud.pause();}else UI.t0=performance.now();};
-$('wPlay').onclick=()=>{UI.playing=true;restart();};
-$('wStop').onclick=()=>{UI.playing=false;aud.pause();};
+$('playB').onclick=$('wPlay').onclick=()=>setPlaying(!UI.playing);
+$('wStop').onclick=stopPlay;
 
 // ─────────────────────────── lyrics: attivazione, modalità, testo ───────────────────────────
 function lyricsUI(){
@@ -673,8 +685,6 @@ function lyrUI(msg,focus){
     r.querySelector('button').onclick=()=>{UI.hide.push(id);lyrUI();};   // solo da questo video
     if(id===focus){inp.focus();inp.setSelectionRange(0,0);inp.scrollIntoView({block:'nearest'});}
   });
-  $('offRow').classList.toggle('on',!!AUD.file&&L.length>0);
-  $('offV').textContent=(UI.off>=0?'+':'')+UI.off.toFixed(2)+'s';
 }
 // Invio: la riga si divide in due dove c'è il cursore (come splitLine in soundvertise-virality).
 // La seconda parte parte quando si canta la sua prima parola; senza tempi delle parole, in proporzione alla lunghezza del testo.
@@ -690,7 +700,6 @@ function splitLyric(id,pos){
   for(const H of[UI.hide,...VIDS.list.map(v=>v.hide)]){const j=H.indexOf(id);if(j>=0)H.splice(j,1,one.id,two.id);}   // chi l'aveva tolta, toglie tutte e due
   lyrUI(null,two.id);
 }
-document.querySelectorAll('[data-off]').forEach(b=>b.onclick=()=>{UI.off=Math.round((UI.off+parseFloat(b.dataset.off))*100)/100;lyrUI();});
 // Trascrizione automatica: al caricamento della canzone Whisper trascrive TUTTA la canzone una volta sola (AUD.words).
 // Le parole diventano righe brevi (divise sulle pause della voce) di tutta la canzone, in comune tra i video (AUD.lines):
 // ogni video mostra quelle della parte selezionata; le correzioni restano anche spostando la selezione.
@@ -1059,7 +1068,7 @@ $('mConfirm').onclick=async()=>{
   if(EXP.busy)return;
   if(!expMime())return expUI('Questo browser non può esportare video: usa Chrome.');
   const L=allVideos(),n=L.length,name=(AUD.file?$('songT').textContent:'video').replace(/[\\/:*?"<>|]+/g,'').trim()||'video';
-  const wasPlaying=UI.playing;UI.playing=false;aud.pause();
+  const wasPlaying=UI.playing;setPlaying(false);
   EXP.busy=true;EXP.cancel=false;let saved=0;
   document.querySelectorAll('#rcp .rc').forEach(r=>r.classList.remove('done'));
   try{
@@ -1072,10 +1081,10 @@ $('mConfirm').onclick=async()=>{
       document.querySelectorAll('#rcp .rc')[i]?.classList.add('done');
     }
   }catch(err){
-    console.error(err);EXP.busy=false;UI.playing=wasPlaying;restart();
+    console.error(err);EXP.busy=false;setPlaying(wasPlaying);restart();
     return expUI(err.name==='SecurityError'?'Una delle clip non si può esportare (bloccata dal sito da cui arriva): usa clip caricate da te.':'Esportazione non riuscita: '+esc(err.message));
   }
-  EXP.busy=false;UI.playing=wasPlaying;restart();
+  EXP.busy=false;setPlaying(wasPlaying);restart();
   if(EXP.cancel){expUI(saved?`Interrotto · ${saved} video scaricati`:'Interrotto');return;}
   $('doneTitle').textContent=n===1?'1 video scaricato':n+' video scaricati';
   $('doneSub').textContent='Li trovi nella cartella Download · '+EXP.W+'×'+EXP.H+' · '+expExt().toUpperCase();
@@ -1088,7 +1097,7 @@ $('subModal').addEventListener('pointerdown',e=>{if(e.target===$('subModal'))clo
 addEventListener('keydown',e=>{if(SUB.open&&e.code==='Escape')closeSubmit();});
 
 // ─────────────────────────── avvio ───────────────────────────
-sizeCanvas();drawWave();setCapSize('l');buildStyles();lyrUI();cutUI();renderClipPop();placeCapClr();
+sizeCanvas();drawWave();setCapSize('l');buildStyles();lyrUI();cutUI();renderClipPop();placeCapClr();playUI();
 addEventListener('resize',()=>{sizeCanvas();drawWave();});
 LyricsEngine.loadFonts().then(buildStyles);
 requestAnimationFrame(frame);
